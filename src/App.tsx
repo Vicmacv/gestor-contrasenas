@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { leerRegistro, escribirRegistro } from './lib/almacen';
-import { crearBoveda, abrirBoveda } from './lib/crypto';
+import { crearBoveda, abrirBoveda, guardarBoveda } from './lib/crypto';
 import { leerIntentos, registrarFallo, reiniciarIntentos } from './lib/intentos';
-import type { Boveda, RegistroBoveda } from './lib/types';
+import type { Boveda, Entrada, RegistroBoveda } from './lib/types';
+import { Principal } from './components/Principal';
 import { CrearMaestra } from './components/CrearMaestra';
 import { Desbloquear } from './components/Desbloquear';
 
@@ -46,6 +47,16 @@ export function App() {
     }
   }
 
+  /** Re-cifra toda la bóveda (IV nuevo) y la guarda. Lanza si falla; no cambia el estado en ese caso. */
+  async function guardarEntradas(entradas: Entrada[]) {
+    if (!sesion) return;
+    const boveda: Boveda = { ...sesion.boveda, entradas };
+    const nuevo = await guardarBoveda(sesion.registro, sesion.llave, boveda);
+    await escribirRegistro(nuevo);
+    setRegistro(nuevo);
+    setSesion({ ...sesion, boveda, registro: nuevo });
+  }
+
   function bloquear() {
     setSesion(null); // descarta llave y datos descifrados
   }
@@ -54,15 +65,5 @@ export function App() {
   if (!registro) return <CrearMaestra onCrear={crear} />;
   if (!sesion) return <Desbloquear onDesbloquear={desbloquear} estadoInicial={leerIntentos()} />;
 
-  return (
-    <main className="app">
-      <header className="barra">
-        <h1>Mis contraseñas</h1>
-        <button onClick={bloquear}>🔒 Bloquear</button>
-      </header>
-      <p className="vacio">
-        Bóveda desbloqueada. Aquí aparecerán tus entradas ({sesion.boveda.entradas.length}).
-      </p>
-    </main>
-  );
+  return <Principal boveda={sesion.boveda} onGuardar={guardarEntradas} onBloquear={bloquear} />;
 }

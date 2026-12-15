@@ -27,3 +27,31 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .app { max-width: 42rem; margin: 0 auto; padding: 1rem; }
 .barra { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
 .vacio { color: var(--suave); }
+h2 { font-size: 1.15rem; margin: 0; display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
+.tarjeta.ancha { width: 100%; margin-top: 1rem; }
+input[type=search], select, textarea { font: inherit; padding: .7rem; border: 1px solid var(--borde); border-radius: 8px; background: var(--fondo); color: var(--texto); width: 100%; }
+input[type=text], input[type=password] { width: 100%; }
+.herramientas { display: flex; gap: .6rem; margin: 1rem 0 .6rem; }
+.chips { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.chip { padding: .35rem .8rem; border-radius: 999px; font-size: .9rem; }
+.chip.activo { background: var(--acento); color: var(--acento-texto); border-color: transparent; }
+.lista { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.fila { width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 0 .75rem; text-align: left; padding: .75rem 1rem; }
+.fila .nombre { font-weight: 600; }
+.fila .sub { color: var(--suave); font-size: .9rem; grid-column: 1; overflow: hidden; text-overflow: ellipsis; }
+.fila .etiqueta { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+.etiqueta { font-size: .75rem; font-weight: 500; color: var(--suave); border: 1px solid var(--borde); border-radius: 999px; padding: .1rem .55rem; }
+.con-boton { display: flex; gap: .5rem; align-items: center; }
+.con-boton input { flex: 1; }
+.acciones { display: flex; gap: .6rem; justify-content: flex-end; flex-wrap: wrap; align-items: center; }
+.acciones.peligro { justify-content: space-between; }
+.peligro-btn { color: var(--error); border-color: var(--error); }
+.volver { justify-self: start; padding: .3rem .7rem; }
+dl { margin: 0; display: grid; gap: .2rem; }
+dt { color: var(--suave); font-size: .85rem; margin-top: .6rem; }
+dd { margin: 0; overflow-wrap: anywhere; }
+.notas { white-space: pre-wrap; }
+code { font-size: 1.05rem; letter-spacing: .02em; }
+a { color: var(--acento); }
+.campo { display: grid; gap: .3rem; }
+.campo label { font-size: .9rem; color: var(--suave); }
