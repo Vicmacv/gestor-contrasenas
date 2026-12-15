@@ -9,7 +9,7 @@ Es una app web instalable (PWA): una vez instalada funciona sin internet. Todo s
 
 ## Instalarla
 
-La dirección de la app es la de GitHub Pages de este repositorio (`https://<usuario>.github.io/gestor-contrasenas/`).
+La app está publicada en **https://vicmacv.github.io/gestor-contrasenas/** (GitHub Pages de este repositorio).
 
 | Dispositivo | Pasos |
 |---|---|
@@ -89,6 +89,7 @@ node e2e/etapa2.mjs                  # entradas, búsqueda y categorías
 node e2e/etapa3.mjs                  # generador, fortaleza y portapapeles (tarda ~1,5 min)
 node e2e/etapa4.mjs                  # bloqueo automático y respaldo (tarda ~2,5 min)
 node e2e/etapa5.mjs                  # PWA, sin conexión, CSP y actualizaciones (compila por su cuenta)
+node e2e/publicada.mjs [url]         # comprueba la versión publicada (instalable, sin conexión, CSP)
 ```
 
 Cada script acepta una URL como argumento. Para probar la versión compilada como la sirve GitHub Pages:
