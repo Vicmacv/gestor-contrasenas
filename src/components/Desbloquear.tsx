@@ -5,9 +5,10 @@ import { leerIntentos } from '../lib/intentos';
 interface Props {
   onDesbloquear: (c: string) => Promise<boolean>;
   estadoInicial: EstadoIntentos;
+  aviso?: string;
 }
 
-export function Desbloquear({ onDesbloquear, estadoInicial }: Props) {
+export function Desbloquear({ onDesbloquear, estadoInicial, aviso }: Props) {
   const [clave, setClave] = useState('');
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
@@ -42,6 +43,7 @@ export function Desbloquear({ onDesbloquear, estadoInicial }: Props) {
     <main className="centro">
       <form className="tarjeta" onSubmit={enviar}>
         <h1>Desbloquear</h1>
+        {aviso && <p className="aviso" role="status" data-testid="aviso-bloqueo">🔒 {aviso}</p>}
         <label>
           Contraseña maestra
           <input

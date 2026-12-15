@@ -4,6 +4,7 @@ import { actualizarEntrada, filtrarEntradas, nuevaEntrada, type DatosEntrada } f
 import { FormularioEntrada } from './FormularioEntrada';
 import { DetalleEntrada } from './DetalleEntrada';
 import { Fortaleza } from './Fortaleza';
+import { Ajustes } from './Ajustes';
 import { estado, suscribir } from '../lib/portapapeles';
 
 /** Aviso con cuenta regresiva mientras haya una contraseña en el portapapeles. */
@@ -28,15 +29,17 @@ function AvisoPortapapeles() {
   );
 }
 
-type Vista = { tipo: 'lista' } | { tipo: 'detalle'; id: string } | { tipo: 'form'; id?: string };
+type Vista = { tipo: 'lista' } | { tipo: 'ajustes' } | { tipo: 'detalle'; id: string } | { tipo: 'form'; id?: string };
 
 interface Props {
   boveda: Boveda;
   onGuardar: (entradas: Entrada[]) => Promise<void>;
   onBloquear: () => void;
+  minutos: number;
+  onMinutos: (n: number) => void;
 }
 
-export function Principal({ boveda, onGuardar, onBloquear }: Props) {
+export function Principal({ boveda, onGuardar, onBloquear, minutos, onMinutos }: Props) {
   const [vista, setVista] = useState<Vista>({ tipo: 'lista' });
   const [texto, setTexto] = useState('');
   const [categoria, setCategoria] = useState<Categoria | 'Todas'>('Todas');
@@ -75,7 +78,10 @@ export function Principal({ boveda, onGuardar, onBloquear }: Props) {
     <main className="app">
       <header className="barra">
         <h1>Mis contraseñas</h1>
-        <button onClick={onBloquear}>🔒 Bloquear</button>
+        <span className="acciones">
+          <button onClick={() => setVista({ tipo: 'ajustes' })}>⚙ Ajustes</button>
+          <button onClick={onBloquear}>🔒 Bloquear</button>
+        </span>
       </header>
       {error && <p className="error" role="alert">{error}</p>}
       <AvisoPortapapeles />
@@ -85,6 +91,16 @@ export function Principal({ boveda, onGuardar, onBloquear }: Props) {
           inicial={porId(vista.id)}
           onGuardar={(d) => guardarForm(d, vista.id)}
           onCancelar={() => setVista(vista.id ? { tipo: 'detalle', id: vista.id } : { tipo: 'lista' })}
+        />
+      )}
+
+      {vista.tipo === 'ajustes' && (
+        <Ajustes
+          boveda={boveda}
+          minutos={minutos}
+          onMinutos={onMinutos}
+          onGuardar={(entradas) => onGuardar(entradas)}
+          onVolver={() => setVista({ tipo: 'lista' })}
         />
       )}
 

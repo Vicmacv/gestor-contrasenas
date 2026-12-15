@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import { leerRegistro, escribirRegistro } from './lib/almacen';
 import { crearBoveda, abrirBoveda, guardarBoveda } from './lib/crypto';
 import { leerIntentos, registrarFallo, reiniciarIntentos } from './lib/intentos';
 import type { Boveda, Entrada, RegistroBoveda } from './lib/types';
 import { Principal } from './components/Principal';
 import { limpiarAhora } from './lib/portapapeles';
+import { guardarMinutos, leerMinutos } from './lib/config';
+import { vigilarInactividad, type MotivoBloqueo } from './lib/inactividad';
 import { CrearMaestra } from './components/CrearMaestra';
 import { Desbloquear } from './components/Desbloquear';
 
@@ -19,6 +21,10 @@ export function App() {
   const [cargando, setCargando] = useState(true);
   const [registro, setRegistro] = useState<RegistroBoveda | null>(null);
   const [sesion, setSesion] = useState<Sesion | null>(null);
+  const [minutos, setMinutos] = useState(leerMinutos);
+  const minutosRef = useRef(minutos);
+  minutosRef.current = minutos;
+  const [aviso, setAviso] = useState('');
 
   useEffect(() => {
     leerRegistro()
@@ -40,6 +46,7 @@ export function App() {
     try {
       const { llave, boveda } = await abrirBoveda(registro, contrasena);
       reiniciarIntentos();
+      setAviso('');
       setSesion({ llave, boveda, registro });
       return true;
     } catch {
@@ -58,14 +65,55 @@ export function App() {
     setSesion({ ...sesion, boveda, registro: nuevo });
   }
 
-  function bloquear() {
+  function bloquear(motivo?: MotivoBloqueo) {
     void limpiarAhora(); // borra el portapapeles si aún contiene una contraseña copiada desde la app
+    setAviso(
+      motivo === 'inactividad'
+        ? 'Se bloqueó por inactividad.'
+        : motivo === 'oculta'
+          ? 'Se bloqueó porque la app estuvo oculta.'
+          : '',
+    );
     setSesion(null); // descarta llave y datos descifrados
   }
 
+  function cambiarMinutos(n: number) {
+    guardarMinutos(n);
+    setMinutos(n);
+  }
+
+  const desbloqueada = sesion !== null;
+
+  // React conserva la versión anterior del árbol (con el estado viejo, incluida la llave y los datos
+  // descifrados) hasta el siguiente renderizado. Tras bloquear forzamos uno más para que el recolector
+  // de basura pueda liberarlos de inmediato. Verificado con el depurador de Chrome (e2e/etapa4.mjs).
+  const [, redibujar] = useReducer((n: number) => n + 1, 0);
+  const estuvoDesbloqueada = useRef(false);
+  useEffect(() => {
+    if (desbloqueada) estuvoDesbloqueada.current = true;
+    else if (estuvoDesbloqueada.current) {
+      estuvoDesbloqueada.current = false;
+      redibujar();
+    }
+  }, [desbloqueada]);
+
+  // Bloqueo automático: solo mientras la bóveda está desbloqueada.
+  useEffect(() => {
+    if (!desbloqueada) return;
+    return vigilarInactividad({ leerMinutos: () => minutosRef.current, alBloquear: bloquear });
+  }, [desbloqueada]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (cargando) return <main className="centro">Cargando…</main>;
   if (!registro) return <CrearMaestra onCrear={crear} />;
-  if (!sesion) return <Desbloquear onDesbloquear={desbloquear} estadoInicial={leerIntentos()} />;
+  if (!sesion) return <Desbloquear onDesbloquear={desbloquear} estadoInicial={leerIntentos()} aviso={aviso} />;
 
-  return <Principal boveda={sesion.boveda} onGuardar={guardarEntradas} onBloquear={bloquear} />;
+  return (
+    <Principal
+      boveda={sesion.boveda}
+      onGuardar={guardarEntradas}
+      onBloquear={() => bloquear()}
+      minutos={minutos}
+      onMinutos={cambiarMinutos}
+    />
+  );
 }
