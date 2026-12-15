@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { CATEGORIAS, type Categoria, type Entrada } from '../lib/types';
 import type { DatosEntrada } from '../lib/entradas';
+import { Fortaleza } from './Fortaleza';
+import { Generador } from './Generador';
 
 interface Props {
   inicial?: Entrada;
@@ -54,7 +56,9 @@ export function FormularioEntrada({ inicial, onGuardar, onCancelar }: Props) {
           />
           <button type="button" onClick={() => setVer(!ver)} aria-pressed={ver}>{ver ? 'Ocultar' : 'Ver'}</button>
         </span>
+        <Fortaleza contrasena={d.contrasena} />
       </div>
+      <Generador onUsar={(c) => { campo('contrasena', c); setVer(true); }} />
       <label>
         URL
         <input type="text" inputMode="url" placeholder="https://" value={d.url} onChange={(e) => campo('url', e.target.value)} />

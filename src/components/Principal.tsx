@@ -1,8 +1,32 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { CATEGORIAS, type Boveda, type Categoria, type Entrada } from '../lib/types';
 import { actualizarEntrada, filtrarEntradas, nuevaEntrada, type DatosEntrada } from '../lib/entradas';
 import { FormularioEntrada } from './FormularioEntrada';
 import { DetalleEntrada } from './DetalleEntrada';
+import { Fortaleza } from './Fortaleza';
+import { estado, suscribir } from '../lib/portapapeles';
+
+/** Aviso con cuenta regresiva mientras haya una contraseña en el portapapeles. */
+function AvisoPortapapeles() {
+  const pendiente = useSyncExternalStore(suscribir, estado);
+  const [ahora, setAhora] = useState(Date.now());
+  useEffect(() => {
+    if (!pendiente) return;
+    setAhora(Date.now());
+    const t = setInterval(() => setAhora(Date.now()), 250);
+    return () => clearInterval(t);
+  }, [pendiente]);
+  if (!pendiente) return null;
+  const s = Math.max(0, Math.ceil((pendiente.hasta - ahora) / 1000));
+  return (
+    <p className="aviso" data-testid="aviso-portapapeles">
+      <span className="solo-lectores" role="status">Contraseña copiada al portapapeles.</span>
+      <span aria-hidden="true">
+        📋 Copiada. {s > 0 ? <>Se borrará del portapapeles en <strong data-testid="cuenta">{s}</strong> s.</> : 'Borrando del portapapeles…'}
+      </span>
+    </p>
+  );
+}
 
 type Vista = { tipo: 'lista' } | { tipo: 'detalle'; id: string } | { tipo: 'form'; id?: string };
 
@@ -54,6 +78,7 @@ export function Principal({ boveda, onGuardar, onBloquear }: Props) {
         <button onClick={onBloquear}>🔒 Bloquear</button>
       </header>
       {error && <p className="error" role="alert">{error}</p>}
+      <AvisoPortapapeles />
 
       {vista.tipo === 'form' && (
         <FormularioEntrada
@@ -110,6 +135,7 @@ export function Principal({ boveda, onGuardar, onBloquear }: Props) {
                     <span className="nombre">{e.nombre}</span>
                     <span className="sub">{e.usuario || '—'}</span>
                     <span className="etiqueta">{e.categoria}</span>
+                    <Fortaleza contrasena={e.contrasena} />
                   </button>
                 </li>
               ))}

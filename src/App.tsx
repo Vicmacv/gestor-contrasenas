@@ -4,6 +4,7 @@ import { crearBoveda, abrirBoveda, guardarBoveda } from './lib/crypto';
 import { leerIntentos, registrarFallo, reiniciarIntentos } from './lib/intentos';
 import type { Boveda, Entrada, RegistroBoveda } from './lib/types';
 import { Principal } from './components/Principal';
+import { limpiarAhora } from './lib/portapapeles';
 import { CrearMaestra } from './components/CrearMaestra';
 import { Desbloquear } from './components/Desbloquear';
 
@@ -58,6 +59,7 @@ export function App() {
   }
 
   function bloquear() {
+    void limpiarAhora(); // borra el portapapeles si aún contiene una contraseña copiada desde la app
     setSesion(null); // descarta llave y datos descifrados
   }
 
