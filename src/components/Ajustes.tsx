@@ -32,6 +32,10 @@ export function Ajustes({ boveda, minutos, onMinutos, onGuardar, onVolver }: Pro
 
       <Exportar boveda={boveda} />
       <Importar boveda={boveda} onGuardar={onGuardar} />
+
+      <p className="suave" data-testid="version">
+        Versión {__APP_VERSION__} · compilación {__BUILD_ID__}
+      </p>
     </section>
   );
 }

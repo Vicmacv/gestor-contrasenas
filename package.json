@@ -1,14 +1,15 @@
 {
   "name": "gestor-contrasenas",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.5.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "iconos": "node scripts/generar-iconos.mjs"
   },
   "dependencies": {
     "hash-wasm": "^4.13.0",
@@ -24,6 +25,11 @@
     "playwright-core": "^1.66.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.4",
+    "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.1.2"
+  },
+  "description": "Gestor de contraseñas personal (PWA). Cifrado local, sin servidores.",
+  "engines": {
+    "node": ">=20.19"
   }
 }

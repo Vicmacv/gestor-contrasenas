@@ -4,6 +4,7 @@ import { crearBoveda, abrirBoveda, guardarBoveda } from './lib/crypto';
 import { leerIntentos, registrarFallo, reiniciarIntentos } from './lib/intentos';
 import type { Boveda, Entrada, RegistroBoveda } from './lib/types';
 import { Principal } from './components/Principal';
+import { AvisoPWA } from './components/AvisoPWA';
 import { limpiarAhora } from './lib/portapapeles';
 import { guardarMinutos, leerMinutos } from './lib/config';
 import { vigilarInactividad, type MotivoBloqueo } from './lib/inactividad';
@@ -35,6 +36,8 @@ export function App() {
   async function crear(contrasena: string) {
     const { registro: nuevo, llave, boveda } = await crearBoveda(contrasena);
     await escribirRegistro(nuevo);
+    // Pide al navegador que no borre la bóveda si falta espacio (puede ignorarlo o pedir permiso).
+    void navigator.storage?.persist?.().catch(() => {});
     reiniciarIntentos();
     setRegistro(nuevo);
     setSesion({ llave, boveda, registro: nuevo });
@@ -103,17 +106,25 @@ export function App() {
     return vigilarInactividad({ leerMinutos: () => minutosRef.current, alBloquear: bloquear });
   }, [desbloqueada]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (cargando) return <main className="centro">Cargando…</main>;
-  if (!registro) return <CrearMaestra onCrear={crear} />;
-  if (!sesion) return <Desbloquear onDesbloquear={desbloquear} estadoInicial={leerIntentos()} aviso={aviso} />;
+  const pantalla = (() => {
+    if (cargando) return <main className="centro">Cargando…</main>;
+    if (!registro) return <CrearMaestra onCrear={crear} />;
+    if (!sesion) return <Desbloquear onDesbloquear={desbloquear} estadoInicial={leerIntentos()} aviso={aviso} />;
+    return null;
+  })();
+  if (pantalla) return <><AvisoPWA />{pantalla}</>;
+  if (!sesion) return null;
 
   return (
-    <Principal
-      boveda={sesion.boveda}
-      onGuardar={guardarEntradas}
-      onBloquear={() => bloquear()}
-      minutos={minutos}
-      onMinutos={cambiarMinutos}
-    />
+    <>
+      <AvisoPWA />
+      <Principal
+        boveda={sesion.boveda}
+        onGuardar={guardarEntradas}
+        onBloquear={() => bloquear()}
+        minutos={minutos}
+        onMinutos={cambiarMinutos}
+      />
+    </>
   );
 }
