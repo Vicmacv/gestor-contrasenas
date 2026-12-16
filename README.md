@@ -4,8 +4,9 @@ Gestor de contraseñas **personal**, para celular (Android / iPhone) y computado
 Es una app web instalable (PWA): una vez instalada funciona sin internet. Todo se cifra en tu dispositivo y
 **nunca sale de él**: el sitio solo entrega la aplicación.
 
-> ⚠️ **No hay recuperación.** Si olvidas la contraseña maestra, pierdes todos tus datos: no existe servidor, correo
-> ni «olvidé mi contraseña». Haz respaldos (ver más abajo).
+> ⚠️ **No hay servidor ni correo de rescate.** Si olvidas la contraseña maestra, solo te salva tu **clave de
+> recuperación** (se te muestra al crear la bóveda; guárdala fuera de la app). Sin ella, pierdes todos tus datos.
+> Haz también respaldos (ver más abajo).
 
 ## Instalarla
 
@@ -22,10 +23,23 @@ Después de la primera carga verás «Lista para usarse sin conexión». Desde e
 ## Uso
 
 1. **Primera vez:** crea tu contraseña maestra (mínimo 10 caracteres). Es la única que tienes que recordar.
+   Enseguida se te muestra tu **clave de recuperación** (128 bits, en grupos `XXXX-XXXX-…`). Debes marcar «Ya la guardé»
+   para continuar. Anótala en papel o guárdala en un lugar seguro, **separada de la contraseña maestra**.
 2. **Entradas:** nombre, usuario o correo, contraseña, URL, notas y categoría. Busca por nombre y filtra por categoría.
 3. **Generador:** de 8 a 64 caracteres, con mayúsculas, minúsculas, números y símbolos a elección.
 4. **Copiar:** la contraseña se borra del portapapeles a los 30 s (solo si sigue siendo esa) y al bloquear.
 5. **Bloqueo automático:** tras 5 minutos sin actividad (configurable en Ajustes) y si la app queda oculta más de 1 minuto.
+
+## Si olvidas la contraseña maestra
+
+En la pantalla de desbloqueo pulsa **«Olvidé mi contraseña»**, escribe tu clave de recuperación y crea una contraseña
+maestra nueva. Tus entradas no se tocan. Los fallos usan la misma espera creciente que la contraseña maestra.
+
+- **Ajustes → Generar nueva clave de recuperación** (pide la maestra) anula la anterior. La nueva solo entra en vigor
+  cuando confirmas que la guardaste.
+- **Bóvedas creadas con versiones anteriores:** se migran solas al desbloquearlas, sin perder datos, y la app te avisa
+  que generes tu clave en Ajustes. Mientras no la generes, olvidar la maestra sigue siendo irrecuperable.
+- Quien tenga la clave de recuperación puede abrir tu bóveda: trátala como si fuera la maestra.
 
 ## Respaldos y paso entre celular y computadora
 
@@ -43,10 +57,12 @@ navegador o desinstalas la app, la bóveda desaparece.
 
 ## Seguridad
 
-- **Cifrado:** AES-256-GCM (Web Crypto). La llave se deriva de tu contraseña maestra con **Argon2id**
-  (64 MB, 3 iteraciones, sal aleatoria de 16 bytes). Se re-cifra toda la bóveda en cada guardado con un IV nuevo.
-- **Almacenamiento:** solo se guarda en IndexedDB la bóveda cifrada, la sal y los parámetros. Nunca la contraseña
-  maestra ni la llave.
+- **Cifrado:** AES-256-GCM (Web Crypto). La bóveda se cifra con una **llave de datos aleatoria**, que se guarda
+  envuelta dos veces: con la llave de tu contraseña maestra y con la de tu clave de recuperación, ambas derivadas con
+  **Argon2id** (64 MB, 3 iteraciones, cada una con su sal de 16 bytes). Se re-cifra toda la bóveda en cada guardado
+  con un IV nuevo.
+- **Almacenamiento:** solo se guarda en IndexedDB la bóveda cifrada, las dos envolturas de la llave, las sales y los
+  parámetros. Nunca la contraseña maestra, la clave de recuperación ni la llave de datos en claro.
 - **Sin rastreo:** nada de analítica ni llamadas a internet con datos. Política de seguridad de contenido (CSP)
   estricta: solo recursos del propio sitio, sin scripts en línea ni `eval`.
 - **Generador:** `crypto.getRandomValues` con muestreo sin sesgo, nunca `Math.random`.
@@ -88,6 +104,7 @@ node e2e/etapa1.mjs                  # contraseña maestra y desbloqueo
 node e2e/etapa2.mjs                  # entradas, búsqueda y categorías
 node e2e/etapa3.mjs                  # generador, fortaleza y portapapeles (tarda ~1,5 min)
 node e2e/etapa4.mjs                  # bloqueo automático y respaldo (tarda ~2,5 min)
+node e2e/recuperacion.mjs           # clave de recuperación, cambio de maestra y migración de bóvedas antiguas
 node e2e/etapa5.mjs                  # PWA, sin conexión, CSP y actualizaciones (compila por su cuenta)
 node e2e/publicada.mjs [url]         # comprueba la versión publicada (instalable, sin conexión, CSP)
 ```

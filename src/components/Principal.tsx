@@ -37,9 +37,11 @@ interface Props {
   onBloquear: () => void;
   minutos: number;
   onMinutos: (n: number) => void;
+  tieneRecuperacion: boolean;
+  onNuevaClave: (maestra: string) => Promise<boolean>;
 }
 
-export function Principal({ boveda, onGuardar, onBloquear, minutos, onMinutos }: Props) {
+export function Principal({ boveda, onGuardar, onBloquear, minutos, onMinutos, tieneRecuperacion, onNuevaClave }: Props) {
   const [vista, setVista] = useState<Vista>({ tipo: 'lista' });
   const [texto, setTexto] = useState('');
   const [categoria, setCategoria] = useState<Categoria | 'Todas'>('Todas');
@@ -85,6 +87,13 @@ export function Principal({ boveda, onGuardar, onBloquear, minutos, onMinutos }:
       </header>
       {error && <p className="error" role="alert">{error}</p>}
       <AvisoPortapapeles />
+      {!tieneRecuperacion && vista.tipo !== 'ajustes' && (
+        <p className="aviso" data-testid="aviso-sin-recuperacion">
+          🔑 Tu bóveda aún no tiene clave de recuperación. Sin ella, olvidar la contraseña maestra significa
+          perder todo.{' '}
+          <button className="enlace" onClick={() => setVista({ tipo: 'ajustes' })}>Generar mi clave</button>
+        </p>
+      )}
 
       {vista.tipo === 'form' && (
         <FormularioEntrada
@@ -99,6 +108,8 @@ export function Principal({ boveda, onGuardar, onBloquear, minutos, onMinutos }:
           boveda={boveda}
           minutos={minutos}
           onMinutos={onMinutos}
+          tieneRecuperacion={tieneRecuperacion}
+          onNuevaClave={onNuevaClave}
           onGuardar={(entradas) => onGuardar(entradas)}
           onVolver={() => setVista({ tipo: 'lista' })}
         />

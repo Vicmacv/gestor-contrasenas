@@ -35,6 +35,8 @@ ok('Rechaza si no marca "entiendo"', (await texto()).includes('no se puede recup
 // Crear
 await page.getByRole('checkbox').check();
 await crear.click();
+await page.getByRole('checkbox', { name: 'Ya la guardé' }).check();
+await page.getByRole('button', { name: 'Continuar' }).click();
 await esperar('Mis contraseñas');
 ok('Crea la bóveda y entra', true);
 
@@ -90,7 +92,7 @@ const guardado = await page.evaluate(async () => {
   return { reg, ls: JSON.stringify({ ...localStorage }) };
 });
 const volcado = JSON.stringify(guardado);
-ok('IndexedDB solo guarda registro cifrado (kdf, sal, iv, datos)', Object.keys(guardado.reg).sort().join() === 'datos,iv,kdf,sal,version', Object.keys(guardado.reg).join());
+ok('IndexedDB solo guarda registro cifrado (kdf, sal, llaves envueltas, iv, datos)', Object.keys(guardado.reg).sort().join() === 'datos,iv,kdf,llaveMaestra,recuperacion,sal,version', Object.keys(guardado.reg).join());
 ok('La contraseña maestra no aparece en lo guardado', !volcado.includes(MAESTRA));
 ok('Sin errores de consola/página', errores.length === 0, errores.join(' | '));
 

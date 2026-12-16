@@ -43,6 +43,9 @@ await page.locator('input[type=password]').nth(0).fill(MAESTRA);
 await page.locator('input[type=password]').nth(1).fill(MAESTRA);
 await page.getByRole('checkbox').check();
 await page.getByRole('button', { name: 'Crear bóveda' }).click();
+// Pantalla de la clave de recuperación (obligatoria al crear)
+await page.getByRole('checkbox', { name: 'Ya la guardé' }).check();
+await page.getByRole('button', { name: 'Continuar' }).click();
 await esperar('Mis contraseñas');
 ok('Bóveda nueva muestra mensaje de lista vacía', (await texto()).includes('Aún no tienes entradas'));
 

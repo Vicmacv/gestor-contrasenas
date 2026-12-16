@@ -31,6 +31,9 @@ async function nueva({ reloj = false, maestra = MAESTRA } = {}) {
   await page.locator('input[type=password]').nth(1).fill(maestra);
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Crear bóveda' }).click();
+  // Pantalla de la clave de recuperación (obligatoria al crear)
+  await page.getByRole('checkbox', { name: 'Ya la guardé' }).check();
+  await page.getByRole('button', { name: 'Continuar' }).click();
   await page.getByLabel('Buscar por nombre').waitFor();
   return { ctx, page };
 }

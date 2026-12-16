@@ -83,3 +83,8 @@ input[type=file] { font: inherit; max-width: 100%; }
 fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: .4rem; }
 legend { color: var(--suave); font-size: .9rem; padding: 0; margin-bottom: .3rem; }
 .aviso-pwa { position: sticky; top: 0; z-index: 10; display: flex; gap: .75rem; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: .6rem 1rem; background: var(--aviso-fondo); color: var(--aviso-texto); border-bottom: 1px solid var(--borde); }
+
+/* Clave de recuperación y enlaces */
+.clave-recuperacion { font-family: ui-monospace, Consolas, monospace; font-size: 1.15rem; letter-spacing: .05em; word-break: break-all; text-align: center; padding: .9rem; margin: 0; border: 2px dashed var(--borde); border-radius: 8px; user-select: all; }
+button.enlace { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; min-height: 0; }
+.bloque.sin-borde { border-top: 0; padding-top: 0; }

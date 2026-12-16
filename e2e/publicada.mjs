@@ -60,6 +60,9 @@ await page.locator('input[type=password]').nth(0).fill(MAESTRA);
 await page.locator('input[type=password]').nth(1).fill(MAESTRA);
 await page.getByRole('checkbox').check();
 await page.getByRole('button', { name: 'Crear bóveda' }).click();
+// Pantalla de la clave de recuperación (obligatoria al crear)
+await page.getByRole('checkbox', { name: 'Ya la guardé' }).check();
+await page.getByRole('button', { name: 'Continuar' }).click();
 await page.getByLabel('Buscar por nombre').waitFor({ timeout: 20000 });
 await page.getByRole('button', { name: /Nueva/ }).click();
 await page.getByLabel('Nombre de la app o sitio').fill('Instagram');

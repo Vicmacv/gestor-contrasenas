@@ -1,27 +1,17 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import type { EstadoIntentos } from '../lib/intentos';
-import { leerIntentos } from '../lib/intentos';
+import { useState, type FormEvent } from 'react';
+import { useEspera } from '../lib/useEspera';
 
 interface Props {
   onDesbloquear: (c: string) => Promise<boolean>;
-  estadoInicial: EstadoIntentos;
+  onOlvide: () => void;
   aviso?: string;
 }
 
-export function Desbloquear({ onDesbloquear, estadoInicial, aviso }: Props) {
+export function Desbloquear({ onDesbloquear, onOlvide, aviso }: Props) {
   const [clave, setClave] = useState('');
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
-  const [hasta, setHasta] = useState(estadoInicial.hasta);
-  const [ahora, setAhora] = useState(Date.now());
-
-  useEffect(() => {
-    if (hasta <= Date.now()) return;
-    const t = setInterval(() => setAhora(Date.now()), 250);
-    return () => clearInterval(t);
-  }, [hasta]);
-
-  const restante = Math.max(0, Math.ceil((hasta - ahora) / 1000));
+  const { restante, refrescar } = useEspera();
 
   async function enviar(e: FormEvent) {
     e.preventDefault();
@@ -33,8 +23,7 @@ export function Desbloquear({ onDesbloquear, estadoInicial, aviso }: Props) {
       // Mensaje genérico a propósito: no revela nada sobre la bóveda.
       setError('No se pudo desbloquear.');
       setClave('');
-      setHasta(leerIntentos().hasta);
-      setAhora(Date.now());
+      refrescar();
       setOcupado(false);
     }
   }
@@ -59,6 +48,7 @@ export function Desbloquear({ onDesbloquear, estadoInicial, aviso }: Props) {
         <button className="primario" disabled={ocupado || restante > 0 || !clave}>
           {ocupado ? 'Verificando…' : 'Desbloquear'}
         </button>
+        <button type="button" className="enlace" onClick={onOlvide}>Olvidé mi contraseña</button>
       </form>
     </main>
   );
