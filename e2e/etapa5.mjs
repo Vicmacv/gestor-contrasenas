@@ -63,7 +63,6 @@ async function agregar(e) {
   await page.getByLabel('Usuario o correo').fill(e.usuario);
   await page.locator('#f-contrasena').fill(e.contrasena);
   await page.getByRole('button', { name: 'Guardar', exact: true }).click();
-  await page.getByRole('button', { name: '← Volver' }).click();
   await page.getByLabel('Buscar por nombre').waitFor();
 }
 const abrirAjustes = async () => { await page.getByRole('button', { name: /Ajustes/ }).click(); await page.getByRole('heading', { name: 'Ajustes' }).waitFor(); };

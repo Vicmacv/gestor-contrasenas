@@ -75,7 +75,8 @@ export function Principal({ boveda, onGuardar, onBloquear, minutos, onMinutos, e
       return guardar(boveda.entradas.map((e) => (e.id === id ? act : e)), { tipo: 'detalle', id: act.id });
     }
     const nueva = nuevaEntrada(datos);
-    return guardar([...boveda.entradas, nueva], { tipo: 'detalle', id: nueva.id });
+    // Cuenta nueva: vuelve a la lista, lista para agregar otra.
+    return guardar([...boveda.entradas, nueva], { tipo: 'lista' });
   };
 
   const eliminar = (id: string) =>

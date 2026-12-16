@@ -53,7 +53,6 @@ async function agregar(page, e) {
   await page.getByLabel('Categoría').selectOption(e.categoria);
   await page.getByLabel('Notas').fill(e.notas);
   await page.getByRole('button', { name: 'Guardar', exact: true }).click();
-  await page.getByRole('button', { name: '← Volver' }).click();
   await page.getByLabel('Buscar por nombre').waitFor();
 }
 async function desbloquear(page, maestra = MAESTRA) {

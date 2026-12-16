@@ -24,7 +24,7 @@ async function agregar({ nombre, usuario, contrasena, url: u = '', notas = '', c
   await page.getByLabel('Categoría').selectOption(categoria);
   await page.getByLabel('Notas').fill(notas);
   await page.getByRole('button', { name: 'Guardar', exact: true }).click();
-  await page.getByRole('button', { name: '← Volver' }).waitFor();
+  await page.getByLabel('Buscar por nombre').waitFor(); // al guardar vuelve a la lista
 }
 async function desbloquear() {
   await esperar('Desbloquear');
@@ -57,7 +57,9 @@ await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
 
 // Agregar 4 entradas
 await agregar({ nombre: 'Instagram', usuario: 'ana_ig', contrasena: 'Clave-IG-111', url: 'https://instagram.com', categoria: 'Redes' });
-ok('Agrega entrada (muestra detalle)', (await texto()).includes('Instagram') && (await texto()).includes('ana_ig'));
+ok('Al guardar una cuenta nueva vuelve a la lista, lista para agregar otra', (await page.getByRole('button', { name: /Nueva/ }).isVisible()) && (await page.getByLabel('Buscar por nombre').inputValue()) === '' && (await page.getByLabel('Nombre de la app o sitio').count()) === 0 && (await page.getByTestId('contrasena').count()) === 0 && (await filas()).includes('Instagram'));
+await page.getByRole('button', { name: /Instagram/ }).click();
+ok('Abrir la entrada muestra su detalle', (await texto()).includes('Instagram') && (await texto()).includes('ana_ig'));
 ok('La contraseña está oculta por defecto', (await page.getByTestId('contrasena').innerText()) === '••••••••' && !(await texto()).includes('Clave-IG-111'));
 await page.getByRole('button', { name: 'Ver', exact: true }).click();
 ok('«Ver» muestra la contraseña', (await page.getByTestId('contrasena').innerText()) === 'Clave-IG-111');
@@ -67,10 +69,9 @@ ok('URL http(s) es enlace seguro', await page.locator('a[href="https://instagram
 await page.getByRole('button', { name: '← Volver' }).click();
 
 await agregar({ nombre: 'Banco Azul', usuario: 'ana@correo.com', contrasena: 'Clave-Banco-222', categoria: 'Bancos', notas: 'Token en el cajón' });
-await page.getByRole('button', { name: '← Volver' }).click();
 await agregar({ nombre: 'Café Central', usuario: 'ana', contrasena: 'Clave-Cafe-333', categoria: 'Compras' });
-await page.getByRole('button', { name: '← Volver' }).click();
 await agregar({ nombre: 'Sitio raro', usuario: 'x', contrasena: 'p', url: 'javascript:alert(1)', categoria: 'Otros' });
+await page.getByRole('button', { name: /Sitio raro/ }).click();
 ok('URL javascript: NO se vuelve enlace', await page.locator('a[href^="javascript"]').count() === 0 && await page.locator('dd a').count() === 0);
 await page.getByRole('button', { name: '← Volver' }).click();
 

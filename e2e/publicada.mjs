@@ -71,7 +71,7 @@ await page.getByRole('button', { name: 'Generar y usar' }).click().catch(async (
 const generada = await page.locator('#f-contrasena').inputValue();
 ok('En la versión publicada el generador crea una contraseña de 20 caracteres', generada.length === 20, generada.replace(/./g, '•'));
 await page.getByRole('button', { name: 'Guardar', exact: true }).click();
-await page.getByRole('button', { name: '← Volver' }).click();
+await page.getByLabel('Buscar por nombre').waitFor();
 ok('Crea la bóveda y guarda una entrada', JSON.stringify(await filas()) === '["Instagram"]');
 await page.getByRole('button', { name: /Ajustes/ }).click();
 const version = await page.getByTestId('version').innerText();

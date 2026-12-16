@@ -128,7 +128,8 @@ await campoPw.fill(PW);         ok(`Fortaleza en vivo: «${PW}» → media`, (aw
 await campoPw.fill('caballo grapa bateria correcta 2026'); ok('Fortaleza en vivo: frase larga → fuerte', (await nivel()) === 'fuerte');
 await campoPw.fill(PW);
 await page.getByRole('button', { name: 'Guardar', exact: true }).click();
-await page.getByRole('button', { name: 'Copiar', exact: true }).waitFor();
+await page.getByLabel('Buscar por nombre').waitFor();
+await abrirDetalle();
 ok('El detalle muestra la fortaleza', (await page.locator('dd .fortaleza').getAttribute('data-nivel')) === 'media');
 await page.getByRole('button', { name: '← Volver' }).click();
 ok('La lista muestra la fortaleza de cada entrada', (await page.locator('.fila .fortaleza').first().getAttribute('data-nivel')) === 'media');

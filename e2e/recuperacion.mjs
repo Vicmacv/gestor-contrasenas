@@ -44,7 +44,6 @@ async function agregar(e) {
   await page.locator('#f-contrasena').fill(e.contrasena);
   await page.getByLabel('Notas').fill(e.notas);
   await page.getByRole('button', { name: 'Guardar', exact: true }).click();
-  await page.getByRole('button', { name: '← Volver' }).click();
   await page.getByLabel('Buscar por nombre').waitFor();
 }
 const bloquear = async () => { await page.getByRole('button', { name: /Bloquear/ }).click(); await esperar('Desbloquear'); };
