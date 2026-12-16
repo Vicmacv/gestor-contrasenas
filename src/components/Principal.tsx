@@ -5,6 +5,7 @@ import { FormularioEntrada } from './FormularioEntrada';
 import { DetalleEntrada } from './DetalleEntrada';
 import { Fortaleza } from './Fortaleza';
 import { Ajustes } from './Ajustes';
+import { ConfigurarRecuperacion, type Estado } from './ConfigurarRecuperacion';
 import { estado, suscribir } from '../lib/portapapeles';
 
 /** Aviso con cuenta regresiva mientras haya una contraseña en el portapapeles. */
@@ -29,7 +30,7 @@ function AvisoPortapapeles() {
   );
 }
 
-type Vista = { tipo: 'lista' } | { tipo: 'ajustes' } | { tipo: 'detalle'; id: string } | { tipo: 'form'; id?: string };
+type Vista = { tipo: 'lista' } | { tipo: 'ajustes' } | { tipo: 'recuperacion' } | { tipo: 'detalle'; id: string } | { tipo: 'form'; id?: string };
 
 interface Props {
   boveda: Boveda;
@@ -37,12 +38,16 @@ interface Props {
   onBloquear: () => void;
   minutos: number;
   onMinutos: (n: number) => void;
-  tieneRecuperacion: boolean;
-  onNuevaClave: (maestra: string) => Promise<boolean>;
+  estadoRecuperacion: Estado;
+  pregunta: string;
+  onConfigurarRecuperacion: (maestra: string, pregunta: string, respuesta: string) => Promise<boolean>;
 }
 
-export function Principal({ boveda, onGuardar, onBloquear, minutos, onMinutos, tieneRecuperacion, onNuevaClave }: Props) {
-  const [vista, setVista] = useState<Vista>({ tipo: 'lista' });
+export function Principal({ boveda, onGuardar, onBloquear, minutos, onMinutos, estadoRecuperacion, pregunta, onConfigurarRecuperacion }: Props) {
+  const [vista, setVista] = useState<Vista>(
+    // Bóvedas sin pregunta de recuperación (antiguas o con la clave aleatoria): se pide configurarla al entrar.
+    () => (estadoRecuperacion === 'respuesta' ? { tipo: 'lista' } : { tipo: 'recuperacion' }),
+  );
   const [texto, setTexto] = useState('');
   const [categoria, setCategoria] = useState<Categoria | 'Todas'>('Todas');
   const [error, setError] = useState('');
@@ -87,11 +92,13 @@ export function Principal({ boveda, onGuardar, onBloquear, minutos, onMinutos, t
       </header>
       {error && <p className="error" role="alert">{error}</p>}
       <AvisoPortapapeles />
-      {!tieneRecuperacion && vista.tipo !== 'ajustes' && (
+      {estadoRecuperacion !== 'respuesta' && vista.tipo !== 'recuperacion' && (
         <p className="aviso" data-testid="aviso-sin-recuperacion">
-          🔑 Tu bóveda aún no tiene clave de recuperación. Sin ella, olvidar la contraseña maestra significa
-          perder todo.{' '}
-          <button className="enlace" onClick={() => setVista({ tipo: 'ajustes' })}>Generar mi clave</button>
+          🔑 {estadoRecuperacion === 'clave'
+            ? 'Tu recuperación usa la clave aleatoria de la versión anterior.'
+            : 'Tu bóveda aún no tiene recuperación.'}{' '}
+          Configura tu pregunta y respuesta para poder entrar si olvidas la maestra.{' '}
+          <button className="enlace" onClick={() => setVista({ tipo: 'recuperacion' })}>Configurar ahora</button>
         </p>
       )}
 
@@ -103,13 +110,24 @@ export function Principal({ boveda, onGuardar, onBloquear, minutos, onMinutos, t
         />
       )}
 
+      {vista.tipo === 'recuperacion' && (
+        <ConfigurarRecuperacion
+          estado={estadoRecuperacion}
+          onGuardar={onConfigurarRecuperacion}
+          onTerminar={() => setVista({ tipo: 'lista' })}
+          onCancelar={() => setVista({ tipo: 'lista' })}
+          cancelar={estadoRecuperacion === 'respuesta' ? 'Cancelar' : 'Ahora no'}
+        />
+      )}
+
       {vista.tipo === 'ajustes' && (
         <Ajustes
           boveda={boveda}
           minutos={minutos}
           onMinutos={onMinutos}
-          tieneRecuperacion={tieneRecuperacion}
-          onNuevaClave={onNuevaClave}
+          estadoRecuperacion={estadoRecuperacion}
+          pregunta={pregunta}
+          onConfigurar={() => setVista({ tipo: 'recuperacion' })}
           onGuardar={(entradas) => onGuardar(entradas)}
           onVolver={() => setVista({ tipo: 'lista' })}
         />

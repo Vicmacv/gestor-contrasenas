@@ -3,6 +3,8 @@ import { abrirBoveda, crearBoveda, ErrorDescifrado, guardarBoveda, KDF_POR_DEFEC
 import { esperaSegundos } from './intentos';
 import type { Entrada } from './types';
 
+const REC = { pregunta: 'Nombre completo de mi segunda nieta', respuesta: 'María José Pérez' };
+
 const entrada: Entrada = {
   id: '1',
   nombre: 'Correo',
@@ -22,19 +24,19 @@ describe('cifrado de la bóveda', () => {
   });
 
   it('cifra y descifra con la contraseña correcta', async () => {
-    const { registro, llave, boveda } = await crearBoveda('contraseña maestra 123');
+    const { registro, llave, boveda } = await crearBoveda('contraseña maestra 123', REC);
     const guardado = await guardarBoveda(registro, llave, { ...boveda, entradas: [entrada] });
     const abierta = await abrirBoveda(guardado, 'contraseña maestra 123');
     expect(abierta.boveda.entradas).toEqual([entrada]);
   });
 
   it('falla con contraseña incorrecta', async () => {
-    const { registro } = await crearBoveda('contraseña maestra 123');
+    const { registro } = await crearBoveda('contraseña maestra 123', REC);
     await expect(abrirBoveda(registro, 'otra contraseña')).rejects.toBeInstanceOf(ErrorDescifrado);
   });
 
   it('detecta datos alterados', async () => {
-    const { registro } = await crearBoveda('contraseña maestra 123');
+    const { registro } = await crearBoveda('contraseña maestra 123', REC);
     const bytes = atob(registro.datos).split('');
     bytes[0] = String.fromCharCode(bytes[0].charCodeAt(0) ^ 1);
     const alterado = { ...registro, datos: btoa(bytes.join('')) };
@@ -42,7 +44,7 @@ describe('cifrado de la bóveda', () => {
   });
 
   it('usa un IV nuevo en cada guardado y no guarda texto plano', async () => {
-    const { registro, llave, boveda } = await crearBoveda('contraseña maestra 123');
+    const { registro, llave, boveda } = await crearBoveda('contraseña maestra 123', REC);
     const a = await guardarBoveda(registro, llave, { ...boveda, entradas: [entrada] });
     const b = await guardarBoveda(a, llave, { ...boveda, entradas: [entrada] });
     expect(a.iv).not.toBe(registro.iv);
@@ -53,8 +55,8 @@ describe('cifrado de la bóveda', () => {
   });
 
   it('genera una sal distinta en cada bóveda', async () => {
-    const x = await crearBoveda('misma contraseña 123');
-    const y = await crearBoveda('misma contraseña 123');
+    const x = await crearBoveda('misma contraseña 123', REC);
+    const y = await crearBoveda('misma contraseña 123', REC);
     expect(x.registro.sal).not.toBe(y.registro.sal);
   });
 });

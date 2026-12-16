@@ -1,7 +1,6 @@
-import { useState, type FormEvent } from 'react';
-import { useEspera } from '../lib/useEspera';
 import { OPCIONES_MINUTOS } from '../lib/config';
 import type { Boveda, Entrada } from '../lib/types';
+import type { Estado } from './ConfigurarRecuperacion';
 import { Exportar } from './Exportar';
 import { Importar } from './Importar';
 
@@ -9,64 +8,37 @@ interface Props {
   boveda: Boveda;
   minutos: number;
   onMinutos: (n: number) => void;
-  tieneRecuperacion: boolean;
-  onNuevaClave: (maestra: string) => Promise<boolean>;
+  estadoRecuperacion: Estado;
+  pregunta: string;
+  onConfigurar: () => void;
   onGuardar: (entradas: Entrada[]) => Promise<void>;
   onVolver: () => void;
 }
 
-function ClaveRecuperacion({ tiene, onNueva }: { tiene: boolean; onNueva: (m: string) => Promise<boolean> }) {
-  const [abierto, setAbierto] = useState(false);
-  const [maestra, setMaestra] = useState('');
-  const [error, setError] = useState('');
-  const [ocupado, setOcupado] = useState(false);
-  const { restante, refrescar } = useEspera();
-
-  async function enviar(e: FormEvent) {
-    e.preventDefault();
-    if (restante > 0 || ocupado) return;
-    setOcupado(true);
-    setError('');
-    const ok = await onNueva(maestra); // si sale bien, la app muestra la clave nueva
-    if (!ok) {
-      setError('No se pudo verificar la contraseña.');
-      setMaestra('');
-      refrescar();
-      setOcupado(false);
-    }
-  }
-
+function Recuperacion({ estado, pregunta, onConfigurar }: { estado: Estado; pregunta: string; onConfigurar: () => void }) {
   return (
     <div className="bloque">
-      <h3>Clave de recuperación</h3>
-      <p className="suave" data-testid="estado-recuperacion">
-        {tiene
-          ? 'Tienes una clave de recuperación. Si generas otra, la anterior deja de servir.'
-          : 'Aún no tienes clave de recuperación. Genérala para poder recuperar tus datos si olvidas la maestra.'}
-      </p>
-      {!abierto ? (
-        <button onClick={() => setAbierto(true)}>
-          {tiene ? 'Generar nueva clave de recuperación' : 'Generar clave de recuperación'}
-        </button>
+      <h3>Recuperación</h3>
+      {estado === 'respuesta' ? (
+        <>
+          <p className="suave" data-testid="estado-recuperacion">Tu pregunta: «{pregunta}»</p>
+          <button onClick={onConfigurar}>Cambiar pregunta y respuesta</button>
+        </>
       ) : (
-        <form onSubmit={enviar} className="bloque sin-borde">
-          <label>
-            Contraseña maestra
-            <input type="password" autoComplete="current-password" autoFocus value={maestra} onChange={(e) => setMaestra(e.target.value)} />
-          </label>
-          {error && <p className="error" role="alert">{error}</p>}
-          {restante > 0 && <p className="aviso">Demasiados intentos. Espera {restante} s.</p>}
-          <button className="primario" disabled={ocupado || restante > 0 || !maestra}>
-            {ocupado ? 'Verificando…' : 'Continuar'}
-          </button>
-          <button type="button" onClick={() => { setAbierto(false); setMaestra(''); setError(''); }}>Cancelar</button>
-        </form>
+        <>
+          <p className="suave" data-testid="estado-recuperacion">
+            {estado === 'clave'
+              ? 'Usas la clave aleatoria de la versión anterior. Cámbiala por una pregunta y respuesta propias.'
+              : 'Aún no tienes recuperación. Configúrala para poder entrar si olvidas la maestra.'}
+          </p>
+          <button onClick={onConfigurar}>Configurar pregunta y respuesta</button>
+        </>
       )}
     </div>
   );
 }
 
-export function Ajustes({ boveda, minutos, onMinutos, tieneRecuperacion, onNuevaClave, onGuardar, onVolver }: Props) {
+export function Ajustes({ boveda, minutos, onMinutos, estadoRecuperacion, pregunta, onConfigurar, onGuardar, onVolver }: Props) {
   return (
     <section className="tarjeta ancha">
       <button className="volver" onClick={onVolver}>← Volver</button>
@@ -85,7 +57,7 @@ export function Ajustes({ boveda, minutos, onMinutos, tieneRecuperacion, onNueva
         <p className="suave">También se bloquea si la app queda oculta más de 1 minuto.</p>
       </div>
 
-      <ClaveRecuperacion tiene={tieneRecuperacion} onNueva={onNuevaClave} />
+      <Recuperacion estado={estadoRecuperacion} pregunta={pregunta} onConfigurar={onConfigurar} />
 
       <Exportar boveda={boveda} />
       <Importar boveda={boveda} onGuardar={onGuardar} />

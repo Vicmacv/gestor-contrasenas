@@ -88,3 +88,6 @@ legend { color: var(--suave); font-size: .9rem; padding: 0; margin-bottom: .3rem
 .clave-recuperacion { font-family: ui-monospace, Consolas, monospace; font-size: 1.15rem; letter-spacing: .05em; word-break: break-all; text-align: center; padding: .9rem; margin: 0; border: 2px dashed var(--borde); border-radius: 8px; user-select: all; }
 button.enlace { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; min-height: 0; }
 .bloque.sin-borde { border-top: 0; padding-top: 0; }
+fieldset.recuperacion { display: grid; gap: .7rem; border: 1px solid var(--borde); border-radius: 8px; padding: .8rem; margin: 0; }
+fieldset.recuperacion legend { font-weight: 600; padding: 0 .4rem; }
+.pregunta-recuperacion { font-weight: 600; font-size: 1.1rem; margin: 0; padding: .7rem; border-left: 4px solid var(--borde); }

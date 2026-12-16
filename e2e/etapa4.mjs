@@ -30,10 +30,10 @@ async function nueva({ reloj = false, maestra = MAESTRA } = {}) {
   await page.locator('input[type=password]').nth(0).fill(maestra);
   await page.locator('input[type=password]').nth(1).fill(maestra);
   await page.getByRole('checkbox').check();
+  await page.getByLabel('Tu pregunta personal').fill('Nombre completo de mi segunda nieta');
+  await page.getByLabel('Respuesta', { exact: true }).fill('María José Pérez');
+  await page.getByLabel('Repite la respuesta').fill('María José Pérez');
   await page.getByRole('button', { name: 'Crear bóveda' }).click();
-  // Pantalla de la clave de recuperación (obligatoria al crear)
-  await page.getByRole('checkbox', { name: 'Ya la guardé' }).check();
-  await page.getByRole('button', { name: 'Continuar' }).click();
   await page.getByLabel('Buscar por nombre').waitFor();
   return { ctx, page };
 }

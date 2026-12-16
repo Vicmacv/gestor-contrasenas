@@ -8,20 +8,21 @@ import {
   crearBoveda,
   derivarLlave,
   ErrorDescifrado,
-  generarClaveRecuperacion,
   guardarBoveda,
   KDF_POR_DEFECTO,
+  KDF_RESPUESTA,
   llaveDatosConMaestra,
-  normalizarClave,
 } from './crypto';
-import type { Boveda, Entrada, RegistroBovedaV1 } from './types';
+import { normalizarRespuesta, validarRecuperacion } from './respuesta';
+import type { Boveda, Entrada, RecuperacionClave, RegistroBovedaV1, RegistroBovedaV2 } from './types';
 
+const REC = { pregunta: 'Nombre completo de mi segunda nieta', respuesta: 'María José Pérez' };
 const entrada: Entrada = {
   id: '1', nombre: 'Correo', usuario: 'yo@ejemplo.com', contrasena: 'S3creta!-única', url: '',
   notas: 'nota-privada', categoria: 'Correo', creada: 1, modificada: 1,
 };
 
-/** Construye una bóveda con el formato ANTIGUO (v1), tal como la guardaba la versión 0.5.0. */
+/** Bóveda con el formato ANTIGUO v1 (versión 0.5.0). */
 async function bovedaV1(maestra: string, boveda: Boveda): Promise<RegistroBovedaV1> {
   const sal = crypto.getRandomValues(new Uint8Array(16));
   const llave = await derivarLlave(maestra, sal, KDF_POR_DEFECTO);
@@ -30,106 +31,127 @@ async function bovedaV1(maestra: string, boveda: Boveda): Promise<RegistroBoveda
   return { version: 1, kdf: KDF_POR_DEFECTO, sal: aBase64(sal), iv: aBase64(iv), datos: aBase64(new Uint8Array(datos)) };
 }
 
-describe('clave de recuperación', () => {
-  it('son 128 bits en 8 grupos de 4 hexadecimales, distinta cada vez', () => {
-    const a = generarClaveRecuperacion();
-    expect(a).toMatch(/^([0-9A-F]{4}-){7}[0-9A-F]{4}$/);
-    expect(generarClaveRecuperacion()).not.toBe(a);
+/** Convierte un registro nuevo al formato de la 0.6.0: recuperación con clave aleatoria de 128 bits. */
+async function comoVersion060(registro: RegistroBovedaV2, maestra: string, claveHex: string): Promise<RegistroBovedaV2> {
+  const crudo = await llaveDatosConMaestra(registro, maestra);
+  const sal = crypto.getRandomValues(new Uint8Array(16));
+  const kek = await derivarLlave(claveHex, sal, KDF_POR_DEFECTO);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const aad = new TextEncoder().encode('gestor-contrasenas/llave-datos/recuperacion/v2');
+  const datos = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: aad }, kek, crudo as BufferSource);
+  crudo.fill(0);
+  const rec: RecuperacionClave = { kdf: KDF_POR_DEFECTO, sal: aBase64(sal), iv: aBase64(iv), datos: aBase64(new Uint8Array(datos)) };
+  return { ...registro, recuperacion: rec };
+}
+
+describe('normalización y reglas de la respuesta', () => {
+  it('«María José  Pérez» y «maria jose perez» dan la misma forma', () => {
+    expect(normalizarRespuesta('  María José   Pérez ')).toBe('maria jose perez');
+    expect(normalizarRespuesta('MARIA JOSE PEREZ')).toBe('maria jose perez');
+    expect(normalizarRespuesta('Muñoz Ñandú')).toBe('munoz nandu');
   });
 
-  it('normaliza guiones, espacios y minúsculas, y rechaza lo inválido', () => {
-    const a = generarClaveRecuperacion();
-    expect(normalizarClave(a.toLowerCase().replace(/-/g, ' '))).toBe(a.replace(/-/g, ''));
-    expect(normalizarClave('1234')).toBeNull();
-    expect(normalizarClave('Z'.repeat(32))).toBeNull();
-  });
-
-  it('usa crypto.getRandomValues y no Math.random', () => {
-    const original = Math.random;
-    Math.random = () => { throw new Error('Math.random no debe usarse'); };
-    try {
-      expect(() => generarClaveRecuperacion()).not.toThrow();
-    } finally {
-      Math.random = original;
-    }
+  it('exige 2 palabras y 12 letras, y que la confirmación coincida', () => {
+    const P = 'Nombre completo de mi segunda nieta';
+    expect(validarRecuperacion(P, 'Maria Jose Perez', 'maria jose  perez')).toBeNull();
+    expect(validarRecuperacion(P, 'Anastasiaxyz', 'Anastasiaxyz')).toMatch(/2 palabras/);
+    expect(validarRecuperacion(P, 'Ana Lopez Rui', 'Ana Lopez Rui')).toMatch(/12 letras/); // 11 letras
+    expect(validarRecuperacion(P, 'Ana Lopez Ruiz', 'Ana Lopez Ruiz')).toBeNull(); // 12 letras
+    expect(validarRecuperacion(P, 'a b 1 2 3 4 5 6 7 8 9', 'a b 1 2 3 4 5 6 7 8 9')).toMatch(/12 letras/); // los números no cuentan
+    expect(validarRecuperacion(P, 'Maria Jose Perez', 'Maria Jose Lopez')).toMatch(/no coinciden/);
+    expect(validarRecuperacion('corta', 'Maria Jose Perez', 'Maria Jose Perez')).toMatch(/pregunta/);
   });
 });
 
-describe('bóveda v2 con llave de datos envuelta dos veces', () => {
-  it('se abre con la maestra y con la clave de recuperación, con el mismo contenido', async () => {
-    const { registro, llave, boveda, claveRecuperacion } = await crearBoveda('maestra de prueba 1');
-    const guardada = await guardarBoveda(registro, llave, { ...boveda, entradas: [entrada] });
-    const conMaestra = await abrirBoveda(guardada, 'maestra de prueba 1');
-    const conClave = await abrirConRecuperacion(guardada, claveRecuperacion.toLowerCase());
-    expect(conMaestra.boveda.entradas).toEqual([entrada]);
-    expect(conClave.boveda.entradas).toEqual([entrada]);
-    expect(conMaestra.migrado).toBe(false);
-    conClave.crudo.fill(0);
-  });
-
-  it('una clave de recuperación incorrecta falla; la maestra no sirve como clave', async () => {
-    const { registro } = await crearBoveda('maestra de prueba 1');
-    await expect(abrirConRecuperacion(registro, generarClaveRecuperacion())).rejects.toBeInstanceOf(ErrorDescifrado);
-    await expect(abrirConRecuperacion(registro, 'maestra de prueba 1')).rejects.toBeInstanceOf(ErrorDescifrado);
-  });
-
-  it('la recuperación tiene su propia sal e IV, distintos de los de la maestra', async () => {
-    const { registro } = await crearBoveda('maestra de prueba 1');
+describe('bóveda con recuperación por pregunta y respuesta', () => {
+  it('usa Argon2id de 128 MB y 4 iteraciones, más pesado que la maestra, con sal propia', async () => {
+    const { registro } = await crearBoveda('maestra de prueba 1', REC);
     const r = registro.recuperacion!;
+    expect(r.tipo).toBe('respuesta');
+    expect(KDF_RESPUESTA).toEqual({ memoriaKiB: 131072, iteraciones: 4, paralelismo: 1 });
+    expect(r.kdf).toEqual(KDF_RESPUESTA);
+    expect(r.kdf.memoriaKiB).toBeGreaterThan(registro.kdf.memoriaKiB);
+    expect(r.kdf.iteraciones).toBeGreaterThan(registro.kdf.iteraciones);
     expect(r.sal).not.toBe(registro.sal);
     expect(r.iv).not.toBe(registro.llaveMaestra.iv);
-    expect(r.datos).not.toBe(registro.llaveMaestra.datos);
   });
 
-  it('no deja nada legible: ni la maestra, ni la clave, ni la llave de datos, ni las entradas', async () => {
-    const { registro, llave, boveda, claveRecuperacion } = await crearBoveda('maestra de prueba 1');
+  it('se abre con la maestra y con la respuesta, con y sin acentos, mayúsculas o espacios de más', async () => {
+    const { registro, llave, boveda } = await crearBoveda('maestra de prueba 1', REC);
+    const guardada = await guardarBoveda(registro, llave, { ...boveda, entradas: [entrada] });
+    expect((await abrirBoveda(guardada, 'maestra de prueba 1')).boveda.entradas).toEqual([entrada]);
+    for (const intento of ['María José Pérez', 'maria jose perez', 'MARIA   JOSE PEREZ ', '  mAríA jOsÉ pErEz']) {
+      const r = await abrirConRecuperacion(guardada, intento);
+      expect(r.boveda.entradas).toEqual([entrada]);
+      r.crudo.fill(0);
+    }
+  });
+
+  it('una respuesta incorrecta falla, y la maestra no sirve como respuesta', async () => {
+    const { registro } = await crearBoveda('maestra de prueba 1', REC);
+    for (const mala of ['Maria Jose Lopez', 'maria', '', 'maestra de prueba 1']) {
+      await expect(abrirConRecuperacion(registro, mala)).rejects.toBeInstanceOf(ErrorDescifrado);
+    }
+  });
+
+  it('rechaza crear con una respuesta que no cumple las reglas', async () => {
+    await expect(crearBoveda('maestra de prueba 1', { pregunta: REC.pregunta, respuesta: 'Ana' })).rejects.toThrow();
+  });
+
+  it('no deja nada legible: ni la maestra, ni la pregunta en claro como secreto, ni la respuesta, ni la llave de datos', async () => {
+    const { registro, llave, boveda } = await crearBoveda('maestra de prueba 1', REC);
     const guardada = await guardarBoveda(registro, llave, { ...boveda, entradas: [entrada] });
     const texto = JSON.stringify(guardada);
-    for (const secreto of ['maestra de prueba', claveRecuperacion, claveRecuperacion.replace(/-/g, ''), 'S3creta', 'nota-privada', 'yo@ejemplo']) {
-      expect(texto).not.toContain(secreto);
+    expect(texto).toContain(REC.pregunta); // la pregunta es visible a propósito
+    for (const secreto of ['maestra de prueba', 'María José', 'Maria Jose', 'maria jose', 'perez', 'Pérez', 'S3creta', 'nota-privada', 'yo@ejemplo']) {
+      expect(texto.toLowerCase()).not.toContain(secreto.toLowerCase());
     }
     const crudo = await llaveDatosConMaestra(guardada, 'maestra de prueba 1');
-    const b64 = aBase64(crudo);
     const hex = Array.from(crudo, (b) => b.toString(16).padStart(2, '0')).join('');
-    expect(texto).not.toContain(b64);
+    expect(texto).not.toContain(aBase64(crudo));
     expect(texto.toLowerCase()).not.toContain(hex);
     crudo.fill(0);
   });
 
-  it('cambiar la maestra con la clave de recuperación conserva los datos y anula la maestra vieja', async () => {
-    const { registro, llave, boveda, claveRecuperacion } = await crearBoveda('maestra vieja 123');
+  it('si alguien cambia la pregunta en disco, la recuperación falla (la pregunta está autenticada)', async () => {
+    const { registro } = await crearBoveda('maestra de prueba 1', REC);
+    const alterado = { ...registro, recuperacion: { ...registro.recuperacion!, pregunta: 'Otra pregunta distinta' } } as RegistroBovedaV2;
+    await expect(abrirConRecuperacion(alterado, REC.respuesta)).rejects.toBeInstanceOf(ErrorDescifrado);
+  });
+
+  it('una envoltura no puede pasarse por la otra', async () => {
+    const { registro } = await crearBoveda('maestra de prueba 1', REC);
+    const mezclado = { ...registro, recuperacion: { ...registro.recuperacion!, iv: registro.llaveMaestra.iv, datos: registro.llaveMaestra.datos } } as RegistroBovedaV2;
+    await expect(abrirConRecuperacion(mezclado, REC.respuesta)).rejects.toBeInstanceOf(ErrorDescifrado);
+  });
+
+  it('cambiar la maestra con la respuesta conserva los datos y anula la maestra vieja', async () => {
+    const { registro, llave, boveda } = await crearBoveda('maestra vieja 123', REC);
     const guardada = await guardarBoveda(registro, llave, { ...boveda, entradas: [entrada] });
-    const r = await abrirConRecuperacion(guardada, claveRecuperacion);
+    const r = await abrirConRecuperacion(guardada, 'maria jose perez');
     const nuevo = await conMaestraNueva(guardada, r.crudo, 'maestra nueva 456');
     r.crudo.fill(0);
-    expect(nuevo.sal).not.toBe(guardada.sal);
     await expect(abrirBoveda(nuevo, 'maestra vieja 123')).rejects.toBeInstanceOf(ErrorDescifrado);
     expect((await abrirBoveda(nuevo, 'maestra nueva 456')).boveda.entradas).toEqual([entrada]);
-    // la clave de recuperación sigue sirviendo
-    const otra = await abrirConRecuperacion(nuevo, claveRecuperacion);
-    expect(otra.boveda.entradas).toEqual([entrada]);
-    otra.crudo.fill(0);
+    expect(nuevo.recuperacion).toEqual(guardada.recuperacion);
   });
 
-  it('una clave de recuperación nueva anula la anterior', async () => {
-    const { registro, claveRecuperacion } = await crearBoveda('maestra de prueba 1');
-    const crudo = await llaveDatosConMaestra(registro, 'maestra de prueba 1');
-    const { registro: nuevo, claveRecuperacion: segunda } = await conRecuperacionNueva(registro, crudo);
+  it('cambiar la pregunta y respuesta anula las anteriores y usa sal nueva', async () => {
+    const { registro, llave, boveda } = await crearBoveda('maestra de prueba 1', REC);
+    const guardada = await guardarBoveda(registro, llave, { ...boveda, entradas: [entrada] });
+    const crudo = await llaveDatosConMaestra(guardada, 'maestra de prueba 1');
+    const nuevo = await conRecuperacionNueva(guardada, crudo, { pregunta: 'Calle donde crecí de niño', respuesta: 'Avenida Los Olivos' });
     crudo.fill(0);
-    expect(segunda).not.toBe(claveRecuperacion);
-    await expect(abrirConRecuperacion(nuevo, claveRecuperacion)).rejects.toBeInstanceOf(ErrorDescifrado);
-    (await abrirConRecuperacion(nuevo, segunda)).crudo.fill(0);
-    await expect(llaveDatosConMaestra(registro, 'otra maestra 999')).rejects.toBeInstanceOf(ErrorDescifrado);
-  });
-
-  it('una envoltura no puede pasarse por la otra (datos autenticados)', async () => {
-    const { registro, claveRecuperacion } = await crearBoveda('maestra de prueba 1');
-    const intercambiado = { ...registro, recuperacion: { ...registro.recuperacion!, iv: registro.llaveMaestra.iv, datos: registro.llaveMaestra.datos } };
-    await expect(abrirConRecuperacion(intercambiado, claveRecuperacion)).rejects.toBeInstanceOf(ErrorDescifrado);
+    expect(nuevo.recuperacion!.sal).not.toBe(guardada.recuperacion!.sal);
+    await expect(abrirConRecuperacion(nuevo, REC.respuesta)).rejects.toBeInstanceOf(ErrorDescifrado);
+    const r = await abrirConRecuperacion(nuevo, 'avenida los olivos');
+    expect(r.boveda.entradas).toEqual([entrada]);
+    r.crudo.fill(0);
+    expect((await abrirBoveda(nuevo, 'maestra de prueba 1')).boveda.entradas).toEqual([entrada]);
   });
 
   it('guardar re-cifra con IV nuevo y conserva las dos envolturas', async () => {
-    const { registro, llave, boveda } = await crearBoveda('maestra de prueba 1');
+    const { registro, llave, boveda } = await crearBoveda('maestra de prueba 1', REC);
     const a = await guardarBoveda(registro, llave, { ...boveda, entradas: [entrada] });
     expect(a.iv).not.toBe(registro.iv);
     expect(a.llaveMaestra).toEqual(registro.llaveMaestra);
@@ -137,36 +159,52 @@ describe('bóveda v2 con llave de datos envuelta dos veces', () => {
   });
 });
 
-describe('migración de una bóveda v1', () => {
-  it('conserva todos los datos, queda en v2 sin clave de recuperación y se abre de nuevo', async () => {
+describe('migración desde la 0.6.0 (clave aleatoria) y desde la 0.5.0 (v1)', () => {
+  const CLAVE = '0123456789ABCDEF0123456789ABCDEF';
+
+  it('la clave aleatoria antigua sigue abriendo la bóveda hasta que se reemplace', async () => {
+    const { registro, llave, boveda } = await crearBoveda('maestra de prueba 1', REC);
+    const guardada = await guardarBoveda(registro, llave, { ...boveda, entradas: [entrada] });
+    const antigua = await comoVersion060(guardada, 'maestra de prueba 1', CLAVE);
+    expect(antigua.recuperacion!.tipo).toBeUndefined();
+    const r = await abrirConRecuperacion(antigua, '0123-4567-89ab-cdef-0123-4567-89ab-cdef');
+    expect(r.boveda.entradas).toEqual([entrada]);
+    r.crudo.fill(0);
+    await expect(abrirConRecuperacion(antigua, 'FEDCBA9876543210FEDCBA9876543210')).rejects.toBeInstanceOf(ErrorDescifrado);
+    await expect(abrirConRecuperacion(antigua, REC.respuesta)).rejects.toBeInstanceOf(ErrorDescifrado);
+  });
+
+  it('al configurar la pregunta se quita la clave aleatoria; los datos se conservan', async () => {
+    const { registro, llave, boveda } = await crearBoveda('maestra de prueba 1', REC);
+    const guardada = await guardarBoveda(registro, llave, { ...boveda, entradas: [entrada] });
+    const antigua = await comoVersion060(guardada, 'maestra de prueba 1', CLAVE);
+    const abierta = await abrirBoveda(antigua, 'maestra de prueba 1');
+    expect(abierta.boveda.entradas).toEqual([entrada]);
+    const crudo = await llaveDatosConMaestra(abierta.registro, 'maestra de prueba 1');
+    const nuevo = await conRecuperacionNueva(abierta.registro, crudo, { pregunta: 'Mi primera mascota de la infancia', respuesta: 'Capitán Tormenta' });
+    crudo.fill(0);
+    expect(nuevo.recuperacion!.tipo).toBe('respuesta');
+    expect(JSON.stringify(nuevo)).not.toContain(antigua.recuperacion!.datos);
+    await expect(abrirConRecuperacion(nuevo, CLAVE)).rejects.toBeInstanceOf(ErrorDescifrado);
+    const r = await abrirConRecuperacion(nuevo, 'capitan tormenta');
+    expect(r.boveda.entradas).toEqual([entrada]);
+    r.crudo.fill(0);
+  });
+
+  it('una bóveda v1 migra sin perder datos y queda sin recuperación hasta configurarla', async () => {
     const original: Boveda = { version: 1, entradas: [entrada, { ...entrada, id: '2', nombre: 'Banco' }] };
     const v1 = await bovedaV1('maestra antigua 123', original);
-    const abierta = await abrirBoveda(v1, 'maestra antigua 123');
-    expect(abierta.migrado).toBe(true);
-    expect(abierta.registro.version).toBe(2);
-    expect(abierta.registro.recuperacion).toBeNull();
-    expect(abierta.boveda).toEqual(original);
-    // el registro migrado se abre con la misma maestra y mantiene la sal
-    expect(abierta.registro.sal).toBe(v1.sal);
-    const otra = await abrirBoveda(abierta.registro, 'maestra antigua 123');
-    expect(otra.migrado).toBe(false);
-    expect(otra.boveda).toEqual(original);
-    expect(JSON.stringify(abierta.registro)).not.toContain('S3creta');
-  });
-
-  it('con maestra incorrecta falla y no migra', async () => {
-    const v1 = await bovedaV1('maestra antigua 123', { version: 1, entradas: [entrada] });
     await expect(abrirBoveda(v1, 'incorrecta 12345')).rejects.toBeInstanceOf(ErrorDescifrado);
-  });
-
-  it('tras migrar se puede generar la clave de recuperación', async () => {
-    const v1 = await bovedaV1('maestra antigua 123', { version: 1, entradas: [entrada] });
     const m = await abrirBoveda(v1, 'maestra antigua 123');
+    expect(m.migrado).toBe(true);
+    expect(m.registro.recuperacion).toBeNull();
+    expect(m.boveda).toEqual(original);
+    await expect(abrirConRecuperacion(m.registro, REC.respuesta)).rejects.toBeInstanceOf(ErrorDescifrado);
     const crudo = await llaveDatosConMaestra(m.registro, 'maestra antigua 123');
-    const { registro, claveRecuperacion } = await conRecuperacionNueva(m.registro, crudo);
+    const conRec = await conRecuperacionNueva(m.registro, crudo, REC);
     crudo.fill(0);
-    const r = await abrirConRecuperacion(registro, claveRecuperacion);
-    expect(r.boveda.entradas).toEqual([entrada]);
+    const r = await abrirConRecuperacion(conRec, 'maria jose perez');
+    expect(r.boveda).toEqual(original);
     r.crudo.fill(0);
   });
 });

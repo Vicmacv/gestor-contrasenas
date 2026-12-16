@@ -10,22 +10,14 @@ import { guardarMinutos, leerMinutos } from './lib/config';
 import { vigilarInactividad, type MotivoBloqueo } from './lib/inactividad';
 import { CrearMaestra } from './components/CrearMaestra';
 import { Desbloquear } from './components/Desbloquear';
-import { MostrarClave } from './components/MostrarClave';
 import { Recuperar } from './components/Recuperar';
+import type { Estado } from './components/ConfigurarRecuperacion';
 
 /** Datos que solo existen en memoria mientras la bóveda está desbloqueada. */
 interface Sesion {
   llave: CryptoKey;
   boveda: Boveda;
   registro: RegistroBovedaV2;
-}
-
-/** Clave de recuperación recién generada, mostrada hasta que el usuario confirme que la guardó. */
-interface ClavePendiente {
-  titulo: string;
-  clave: string;
-  alConfirmar: () => Promise<void>;
-  alCancelar?: () => void;
 }
 
 export function App() {
@@ -37,7 +29,6 @@ export function App() {
   minutosRef.current = minutos;
   const [aviso, setAviso] = useState('');
   const [olvide, setOlvide] = useState(false);
-  const [pendiente, setPendiente] = useState<ClavePendiente | null>(null);
   const sesionRef = useRef<Sesion | null>(null);
   sesionRef.current = sesion;
 
@@ -47,22 +38,14 @@ export function App() {
       .finally(() => setCargando(false));
   }, []);
 
-  /** La bóveda no se guarda hasta que el usuario confirme que guardó su clave de recuperación. */
-  async function crear(contrasena: string) {
-    const { registro: nuevo, llave, boveda, claveRecuperacion } = await crearBoveda(contrasena);
-    setPendiente({
-      titulo: 'Guarda tu clave de recuperación',
-      clave: claveRecuperacion,
-      alConfirmar: async () => {
-        await escribirRegistro(nuevo);
-        // Pide al navegador que no borre la bóveda si falta espacio (puede ignorarlo o pedir permiso).
-        void navigator.storage?.persist?.().catch(() => {});
-        reiniciarIntentos();
-        setRegistro(nuevo);
-        setSesion({ llave, boveda, registro: nuevo });
-        setPendiente(null);
-      },
-    });
+  async function crear(contrasena: string, pregunta: string, respuesta: string) {
+    const { registro: nuevo, llave, boveda } = await crearBoveda(contrasena, { pregunta, respuesta });
+    await escribirRegistro(nuevo);
+    // Pide al navegador que no borre la bóveda si falta espacio (puede ignorarlo o pedir permiso).
+    void navigator.storage?.persist?.().catch(() => {});
+    reiniciarIntentos();
+    setRegistro(nuevo);
+    setSesion({ llave, boveda, registro: nuevo });
   }
 
   /** Devuelve true si se desbloqueó; false si la contraseña fue incorrecta. */
@@ -93,8 +76,11 @@ export function App() {
     setSesion({ llave, boveda, registro: nuevo });
   }
 
-  /** Ajustes → nueva clave de recuperación. Pide la maestra. La anterior se anula al confirmar. */
-  async function nuevaClave(maestra: string): Promise<boolean> {
+  /**
+   * Configura o cambia la pregunta y respuesta. Pide la maestra. Lo anterior (incluida la clave aleatoria de la
+   * versión 0.6.0) solo se reemplaza cuando el registro nuevo ya se guardó. Devuelve false si la maestra es incorrecta.
+   */
+  async function configurarRecuperacion(maestra: string, pregunta: string, respuesta: string): Promise<boolean> {
     const actual = sesionRef.current;
     if (!actual) return false;
     let crudo: Uint8Array;
@@ -105,22 +91,18 @@ export function App() {
       return false;
     }
     reiniciarIntentos();
-    const { registro: conNueva, claveRecuperacion } = await conRecuperacionNueva(actual.registro, crudo);
-    crudo.fill(0);
-    setPendiente({
-      titulo: 'Tu nueva clave de recuperación',
-      clave: claveRecuperacion,
-      alConfirmar: async () => {
-        const vigente = sesionRef.current;
-        if (!vigente) throw new Error('bloqueada');
-        const act: RegistroBovedaV2 = { ...vigente.registro, recuperacion: conNueva.recuperacion };
-        await escribirRegistro(act);
-        setRegistro(act);
-        setSesion({ ...vigente, registro: act });
-        setPendiente(null);
-      },
-      alCancelar: () => setPendiente(null),
-    });
+    let nuevo: RegistroBovedaV2;
+    try {
+      nuevo = await conRecuperacionNueva(actual.registro, crudo, { pregunta, respuesta });
+    } finally {
+      crudo.fill(0);
+    }
+    const vigente = sesionRef.current;
+    if (!vigente) throw new Error('bloqueada');
+    const act: RegistroBovedaV2 = { ...vigente.registro, recuperacion: nuevo.recuperacion };
+    await escribirRegistro(act);
+    setRegistro(act);
+    setSesion({ ...vigente, registro: act });
     return true;
   }
 
@@ -143,7 +125,6 @@ export function App() {
           ? 'Se bloqueó porque la app estuvo oculta.'
           : '',
     );
-    setPendiente(null); // descarta una clave de recuperación que aún no se había confirmado
     setSesion(null); // descarta llave y datos descifrados
   }
 
@@ -153,6 +134,11 @@ export function App() {
   }
 
   const desbloqueada = sesion !== null;
+  const estadoRecuperacion: Estado = !sesion?.registro.recuperacion
+    ? 'ninguna'
+    : sesion.registro.recuperacion.tipo === 'respuesta'
+      ? 'respuesta'
+      : 'clave';
 
   // React conserva la versión anterior del árbol (con el estado viejo, incluida la llave y los datos
   // descifrados) hasta el siguiente renderizado. Tras bloquear forzamos uno más para que el recolector
@@ -175,16 +161,6 @@ export function App() {
 
   const pantalla = (() => {
     if (cargando) return <main className="centro">Cargando…</main>;
-    if (pendiente) {
-      return (
-        <MostrarClave
-          titulo={pendiente.titulo}
-          clave={pendiente.clave}
-          onContinuar={pendiente.alConfirmar}
-          onCancelar={pendiente.alCancelar}
-        />
-      );
-    }
     if (!registro) return <CrearMaestra onCrear={crear} />;
     if (!sesion && olvide) {
       return (
@@ -210,8 +186,9 @@ export function App() {
         onBloquear={() => bloquear()}
         minutos={minutos}
         onMinutos={cambiarMinutos}
-        tieneRecuperacion={sesion.registro.recuperacion !== null}
-        onNuevaClave={nuevaClave}
+        estadoRecuperacion={estadoRecuperacion}
+        pregunta={sesion.registro.recuperacion?.tipo === 'respuesta' ? sesion.registro.recuperacion.pregunta : ''}
+        onConfigurarRecuperacion={configurarRecuperacion}
       />
     </>
   );

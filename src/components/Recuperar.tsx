@@ -23,6 +23,8 @@ export function Recuperar({ registro, onListo, onVolver }: Props) {
   // Resultado del paso 1. La llave en bruto se pone a cero al terminar o al salir.
   const paso1 = useRef<{ crudo: Uint8Array; llave: CryptoKey; boveda: Boveda } | null>(null);
   const [verificada, setVerificada] = useState(false);
+  const rec = registro?.recuperacion;
+  const esRespuesta = rec?.tipo === 'respuesta';
 
   useEffect(() => () => { paso1.current?.crudo.fill(0); }, []);
 
@@ -39,7 +41,7 @@ export function Recuperar({ registro, onListo, onVolver }: Props) {
     } catch {
       registrarFallo(); // la misma espera que al desbloquear con la maestra
       refrescar();
-      setError('No se pudo verificar la clave.'); // mensaje genérico
+      setError(esRespuesta ? 'No se pudo verificar la respuesta.' : 'No se pudo verificar la clave.'); // mensaje genérico
       setClave('');
     }
     setOcupado(false);
@@ -70,13 +72,13 @@ export function Recuperar({ registro, onListo, onVolver }: Props) {
     onVolver();
   }
 
-  if (!registro?.recuperacion) {
+  if (!rec) {
     return (
       <main className="centro">
         <section className="tarjeta">
           <h1>Olvidé mi contraseña</h1>
           <p className="aviso" data-testid="sin-clave">
-            Esta bóveda todavía no tiene una clave de recuperación, así que no hay forma de recuperarla
+            Esta bóveda todavía no tiene una pregunta de recuperación, así que no hay forma de recuperarla
             sin la contraseña maestra.
           </p>
           <button onClick={onVolver}>← Volver</button>
@@ -90,19 +92,39 @@ export function Recuperar({ registro, onListo, onVolver }: Props) {
       <main className="centro">
         <form className="tarjeta" onSubmit={verificar}>
           <h1>Olvidé mi contraseña</h1>
-          <p>Escribe tu clave de recuperación. Después tendrás que crear una contraseña maestra nueva.</p>
-          <label>
-            Clave de recuperación
-            <input
-              autoComplete="off"
-              autoCapitalize="characters"
-              spellCheck={false}
-              autoFocus
-              value={clave}
-              onChange={(e) => setClave(e.target.value)}
-              placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
-            />
-          </label>
+          {esRespuesta ? (
+            <>
+              <p>Responde tu pregunta personal. Después tendrás que crear una contraseña maestra nueva.</p>
+              <p className="pregunta-recuperacion" data-testid="pregunta-recuperacion">{rec.pregunta}</p>
+              <label>
+                Tu respuesta
+                <input
+                  type="password"
+                  autoComplete="off"
+                  spellCheck={false}
+                  autoFocus
+                  value={clave}
+                  onChange={(e) => setClave(e.target.value)}
+                />
+              </label>
+            </>
+          ) : (
+            <>
+              <p>Escribe la clave de recuperación (formato anterior). Después tendrás que crear una contraseña maestra nueva.</p>
+              <label>
+                Clave de recuperación
+                <input
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                  autoFocus
+                  value={clave}
+                  onChange={(e) => setClave(e.target.value)}
+                  placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
+                />
+              </label>
+            </>
+          )}
           {error && <p className="error" role="alert">{error}</p>}
           {restante > 0 && <p className="aviso">Demasiados intentos. Espera {restante} s.</p>}
           <button className="primario" disabled={ocupado || restante > 0 || !clave}>
@@ -118,7 +140,7 @@ export function Recuperar({ registro, onListo, onVolver }: Props) {
     <main className="centro">
       <form className="tarjeta" onSubmit={guardarNueva}>
         <h1>Crea una contraseña maestra nueva</h1>
-        <p>Clave verificada. Tus entradas siguen intactas; solo cambia la contraseña que las abre.</p>
+        <p>Verificado. Tus entradas siguen intactas; solo cambia la contraseña que las abre.</p>
         <label>
           Contraseña maestra nueva
           <input type="password" autoComplete="new-password" autoFocus value={nueva} onChange={(e) => setNueva(e.target.value)} />

@@ -4,9 +4,8 @@ Gestor de contraseñas **personal**, para celular (Android / iPhone) y computado
 Es una app web instalable (PWA): una vez instalada funciona sin internet. Todo se cifra en tu dispositivo y
 **nunca sale de él**: el sitio solo entrega la aplicación.
 
-> ⚠️ **No hay servidor ni correo de rescate.** Si olvidas la contraseña maestra, solo te salva tu **clave de
-> recuperación** (se te muestra al crear la bóveda; guárdala fuera de la app). Sin ella, pierdes todos tus datos.
-> Haz también respaldos (ver más abajo).
+> ⚠️ **No hay servidor ni correo de rescate.** Si olvidas la contraseña maestra, solo te salva la **pregunta y respuesta
+> de recuperación** que eliges al crear la bóveda. Sin ellas, pierdes todos tus datos. Haz también respaldos.
 
 ## Instalarla
 
@@ -23,8 +22,7 @@ Después de la primera carga verás «Lista para usarse sin conexión». Desde e
 ## Uso
 
 1. **Primera vez:** crea tu contraseña maestra (mínimo 10 caracteres). Es la única que tienes que recordar.
-   Enseguida se te muestra tu **clave de recuperación** (128 bits, en grupos `XXXX-XXXX-…`). Debes marcar «Ya la guardé»
-   para continuar. Anótala en papel o guárdala en un lugar seguro, **separada de la contraseña maestra**.
+   En la misma pantalla eliges tu **pregunta y respuesta de recuperación** (ver abajo).
 2. **Entradas:** nombre, usuario o correo, contraseña, URL, notas y categoría. Busca por nombre y filtra por categoría.
 3. **Generador:** de 8 a 64 caracteres, con mayúsculas, minúsculas, números y símbolos a elección.
 4. **Copiar:** la contraseña se borra del portapapeles a los 30 s (solo si sigue siendo esa) y al bloquear.
@@ -32,14 +30,22 @@ Después de la primera carga verás «Lista para usarse sin conexión». Desde e
 
 ## Si olvidas la contraseña maestra
 
-En la pantalla de desbloqueo pulsa **«Olvidé mi contraseña»**, escribe tu clave de recuperación y crea una contraseña
-maestra nueva. Tus entradas no se tocan. Los fallos usan la misma espera creciente que la contraseña maestra.
+Al crear la bóveda escribes **tu propia pregunta** (por ejemplo, «Nombre completo de mi segunda nieta») y su respuesta,
+con confirmación. La pregunta se guarda visible; **la respuesta nunca se guarda**.
 
-- **Ajustes → Generar nueva clave de recuperación** (pide la maestra) anula la anterior. La nueva solo entra en vigor
-  cuando confirmas que la guardaste.
-- **Bóvedas creadas con versiones anteriores:** se migran solas al desbloquearlas, sin perder datos, y la app te avisa
-  que generes tu clave en Ajustes. Mientras no la generes, olvidar la maestra sigue siendo irrecuperable.
-- Quien tenga la clave de recuperación puede abrir tu bóveda: trátala como si fuera la maestra.
+- **Normalización:** la respuesta no distingue mayúsculas, acentos ni espacios de más: «María José  Pérez» y
+  «maria jose perez» valen igual.
+- **Mínimos:** al menos 2 palabras y 12 letras.
+- **⚠️ Riesgo:** alguien que te conozca o vea tus redes podría adivinarla. Evita datos publicados (cumpleaños,
+  mascotas, escuelas, familiares que salen en redes). Una respuesta es más fácil de adivinar que una clave aleatoria:
+  elige algo largo y privado. Para frenar el adivinar, su derivación es más pesada que la de la maestra
+  (Argon2id con 128 MB y 4 iteraciones, sal propia).
+- **Recuperar:** en la pantalla de desbloqueo pulsa **«Olvidé mi contraseña»**, responde tu pregunta y crea una
+  contraseña maestra nueva. Tus entradas no se tocan. Los fallos usan la misma espera creciente que la maestra.
+- **Cambiarla:** Ajustes → «Cambiar pregunta y respuesta» (pide la maestra; lo anterior deja de servir al guardar).
+- **Bóvedas de la versión 0.6.0 (clave aleatoria):** al desbloquearlas, la app te pide configurar tu pregunta y
+  respuesta. La clave aleatoria sigue vigente hasta que confirmes con tu maestra; solo entonces se elimina.
+- **Bóvedas antiguas sin recuperación:** se migran solas, sin perder datos, y la app te avisa que la configures.
 
 ## Respaldos y paso entre celular y computadora
 
@@ -58,11 +64,11 @@ navegador o desinstalas la app, la bóveda desaparece.
 ## Seguridad
 
 - **Cifrado:** AES-256-GCM (Web Crypto). La bóveda se cifra con una **llave de datos aleatoria**, que se guarda
-  envuelta dos veces: con la llave de tu contraseña maestra y con la de tu clave de recuperación, ambas derivadas con
-  **Argon2id** (64 MB, 3 iteraciones, cada una con su sal de 16 bytes). Se re-cifra toda la bóveda en cada guardado
+  envuelta dos veces: con la llave de tu contraseña maestra (**Argon2id**, 64 MB, 3 iteraciones) y con la de tu
+  respuesta de recuperación (Argon2id, 128 MB, 4 iteraciones), cada una con su sal de 16 bytes. Se re-cifra toda la bóveda en cada guardado
   con un IV nuevo.
-- **Almacenamiento:** solo se guarda en IndexedDB la bóveda cifrada, las dos envolturas de la llave, las sales y los
-  parámetros. Nunca la contraseña maestra, la clave de recuperación ni la llave de datos en claro.
+- **Almacenamiento:** solo se guarda en IndexedDB la bóveda cifrada, las dos envolturas de la llave, la pregunta (visible a
+  propósito), las sales y los parámetros. Nunca la contraseña maestra, la respuesta ni la llave de datos en claro.
 - **Sin rastreo:** nada de analítica ni llamadas a internet con datos. Política de seguridad de contenido (CSP)
   estricta: solo recursos del propio sitio, sin scripts en línea ni `eval`.
 - **Generador:** `crypto.getRandomValues` con muestreo sin sesgo, nunca `Math.random`.
@@ -104,7 +110,7 @@ node e2e/etapa1.mjs                  # contraseña maestra y desbloqueo
 node e2e/etapa2.mjs                  # entradas, búsqueda y categorías
 node e2e/etapa3.mjs                  # generador, fortaleza y portapapeles (tarda ~1,5 min)
 node e2e/etapa4.mjs                  # bloqueo automático y respaldo (tarda ~2,5 min)
-node e2e/recuperacion.mjs           # clave de recuperación, cambio de maestra y migración de bóvedas antiguas
+node e2e/recuperacion.mjs           # pregunta y respuesta de recuperación, cambio de maestra y migración desde la 0.6.0
 node e2e/etapa5.mjs                  # PWA, sin conexión, CSP y actualizaciones (compila por su cuenta)
 node e2e/publicada.mjs [url]         # comprueba la versión publicada (instalable, sin conexión, CSP)
 ```

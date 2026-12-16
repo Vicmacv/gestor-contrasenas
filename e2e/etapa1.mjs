@@ -25,6 +25,9 @@ ok('Primer uso: pide crear contraseña maestra', true);
 // Validaciones
 const [c1, c2] = [page.locator('input[type=password]').nth(0), page.locator('input[type=password]').nth(1)];
 const crear = page.getByRole('button', { name: 'Crear bóveda' });
+await page.getByLabel('Tu pregunta personal').fill('Nombre completo de mi segunda nieta');
+await page.getByLabel('Respuesta', { exact: true }).fill('María José Pérez');
+await page.getByLabel('Repite la respuesta').fill('María José Pérez');
 await c1.fill('corta'); await c2.fill('corta'); await crear.click();
 ok('Rechaza contraseña corta', (await texto()).includes('al menos 10'));
 await c1.fill(MAESTRA); await c2.fill('otra distinta 123'); await crear.click();
@@ -35,8 +38,6 @@ ok('Rechaza si no marca "entiendo"', (await texto()).includes('no se puede recup
 // Crear
 await page.getByRole('checkbox').check();
 await crear.click();
-await page.getByRole('checkbox', { name: 'Ya la guardé' }).check();
-await page.getByRole('button', { name: 'Continuar' }).click();
 await esperar('Mis contraseñas');
 ok('Crea la bóveda y entra', true);
 

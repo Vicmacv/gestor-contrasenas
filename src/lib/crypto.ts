@@ -1,8 +1,12 @@
 import { argon2id } from 'hash-wasm';
-import type { Boveda, LlaveEnvuelta, ParamsKdf, RegistroBoveda, RegistroBovedaV1, RegistroBovedaV2 } from './types';
+import type { Boveda, LlaveEnvuelta, ParamsKdf, Recuperacion, RecuperacionRespuesta, RegistroBoveda, RegistroBovedaV1, RegistroBovedaV2 } from './types';
+import { normalizarPregunta, normalizarRespuesta, validarRecuperacion } from './respuesta';
 
 /** Mínimos exigidos por la especificación: 64 MB, 3 iteraciones. */
 export const KDF_POR_DEFECTO: ParamsKdf = { memoriaKiB: 65536, iteraciones: 3, paralelismo: 1 };
+
+/** La respuesta de recuperación es más fácil de adivinar que una maestra: su derivación es más pesada (128 MB, 4 iteraciones). */
+export const KDF_RESPUESTA: ParamsKdf = { memoriaKiB: 131072, iteraciones: 4, paralelismo: 1 };
 
 const TAM_SAL = 16;
 const TAM_IV = 12;
@@ -78,7 +82,10 @@ export async function descifrarBoveda(llave: CryptoKey, registro: RegistroBoveda
 
 // Los datos autenticados impiden intercambiar una envoltura por otra.
 const AAD_MAESTRA = new TextEncoder().encode('gestor-contrasenas/llave-datos/maestra/v2');
-const AAD_RECUPERACION = new TextEncoder().encode('gestor-contrasenas/llave-datos/recuperacion/v2');
+const AAD_CLAVE_ANTIGUA = new TextEncoder().encode('gestor-contrasenas/llave-datos/recuperacion/v2');
+/** La pregunta (visible) queda autenticada: si alguien la cambia en disco, la recuperación falla en vez de engañar. */
+const aadRespuesta = (pregunta: string) =>
+  new TextEncoder().encode('gestor-contrasenas/llave-datos/respuesta/v3\n' + pregunta);
 
 async function envolver(kek: CryptoKey, crudo: Uint8Array, aad: Uint8Array): Promise<LlaveEnvuelta> {
   const iv = crypto.getRandomValues(new Uint8Array(TAM_IV));
@@ -109,50 +116,58 @@ function importarLlaveDatos(crudo: Uint8Array): Promise<CryptoKey> {
   return crypto.subtle.importKey('raw', crudo as BufferSource, 'AES-GCM', false, ['encrypt', 'decrypt']);
 }
 
-// ── Clave de recuperación: 128 bits aleatorios, en grupos de 4 hexadecimales ─────────────────────
+// ── Recuperación por pregunta y respuesta ────────────────────────────────────────────────────────
 
-const LARGO_CLAVE = 32; // 128 bits = 32 caracteres hexadecimales
-
-/** Devuelve 128 bits aleatorios como «XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX». */
-export function generarClaveRecuperacion(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
-  bytes.fill(0);
-  return hex.match(/.{4}/g)!.join('-');
-}
-
-/** Acepta guiones, espacios y minúsculas. Devuelve la forma canónica (32 hex) o null si no es válida. */
+/** Acepta guiones, espacios y minúsculas. Solo para la clave aleatoria de la versión 0.6.0. */
 export function normalizarClave(texto: string): string | null {
   const limpio = texto.replace(/[\s-]/g, '').toUpperCase();
-  return limpio.length === LARGO_CLAVE && /^[0-9A-F]+$/.test(limpio) ? limpio : null;
+  return limpio.length === 32 && /^[0-9A-F]+$/.test(limpio) ? limpio : null;
 }
 
-async function derivarDeClave(clave: string, sal: Uint8Array, kdf: ParamsKdf): Promise<CryptoKey> {
-  const canonica = normalizarClave(clave);
-  if (!canonica) throw new ErrorDescifrado();
-  return derivarLlave(canonica, sal, kdf);
+export interface DatosRecuperacion {
+  pregunta: string;
+  respuesta: string;
 }
 
-async function envolverParaRecuperacion(crudo: Uint8Array, clave: string) {
+async function envolverConRespuesta(crudo: Uint8Array, { pregunta, respuesta }: DatosRecuperacion): Promise<RecuperacionRespuesta> {
+  const error = validarRecuperacion(pregunta, respuesta, respuesta);
+  if (error) throw new Error(error);
+  const p = normalizarPregunta(pregunta);
   const sal = crypto.getRandomValues(new Uint8Array(TAM_SAL)); // sal propia
-  const kek = await derivarDeClave(clave, sal, KDF_POR_DEFECTO);
-  const env = await envolver(kek, crudo, AAD_RECUPERACION);
-  return { kdf: KDF_POR_DEFECTO, sal: aBase64(sal), ...env };
+  const kek = await derivarLlave(normalizarRespuesta(respuesta), sal, KDF_RESPUESTA);
+  const env = await envolver(kek, crudo, aadRespuesta(p));
+  return { tipo: 'respuesta', pregunta: p, kdf: KDF_RESPUESTA, sal: aBase64(sal), ...env };
 }
 
-/** Crea una bóveda vacía: llave de datos aleatoria, envuelta con la maestra y con una clave de recuperación nueva. */
+/** Llave que abre la envoltura de recuperación, según el tipo (respuesta, o clave aleatoria antigua). */
+async function desenvolverRecuperacion(rec: Recuperacion, entrada: string): Promise<Uint8Array> {
+  if (rec.tipo === 'respuesta') {
+    const normalizada = normalizarRespuesta(entrada);
+    if (!normalizada) throw new ErrorDescifrado(); // Argon2 no admite contraseñas vacías
+    const kek = await derivarLlave(normalizada, deBase64(rec.sal), rec.kdf);
+    return desenvolver(kek, rec, aadRespuesta(rec.pregunta));
+  }
+  const canonica = normalizarClave(entrada);
+  if (!canonica) throw new ErrorDescifrado();
+  const kek = await derivarLlave(canonica, deBase64(rec.sal), rec.kdf);
+  return desenvolver(kek, rec, AAD_CLAVE_ANTIGUA);
+}
+
+/** Crea una bóveda vacía: llave de datos aleatoria, envuelta con la maestra y con la respuesta de recuperación. */
 export async function crearBoveda(
   contrasenaMaestra: string,
+  recuperacionInicial: DatosRecuperacion,
   kdf: ParamsKdf = KDF_POR_DEFECTO,
-): Promise<{ registro: RegistroBovedaV2; llave: CryptoKey; boveda: Boveda; claveRecuperacion: string }> {
+): Promise<{ registro: RegistroBovedaV2; llave: CryptoKey; boveda: Boveda }> {
+  const error = validarRecuperacion(recuperacionInicial.pregunta, recuperacionInicial.respuesta, recuperacionInicial.respuesta);
+  if (error) throw new Error(error);
   const sal = crypto.getRandomValues(new Uint8Array(TAM_SAL));
   const kek = await derivarLlave(contrasenaMaestra, sal, kdf);
   const crudo = crypto.getRandomValues(new Uint8Array(32));
-  const claveRecuperacion = generarClaveRecuperacion();
   try {
     const llave = await importarLlaveDatos(crudo);
     const llaveMaestra = await envolver(kek, crudo, AAD_MAESTRA);
-    const recuperacion = await envolverParaRecuperacion(crudo, claveRecuperacion);
+    const recuperacion = await envolverConRespuesta(crudo, recuperacionInicial);
     const boveda: Boveda = { version: 1, entradas: [] };
     const { iv, datos } = await cifrar(llave, boveda);
     const registro: RegistroBovedaV2 = {
@@ -164,7 +179,7 @@ export async function crearBoveda(
       iv: aBase64(iv),
       datos: aBase64(datos),
     };
-    return { registro, llave, boveda, claveRecuperacion };
+    return { registro, llave, boveda };
   } finally {
     crudo.fill(0);
   }
@@ -229,14 +244,13 @@ export async function llaveDatosConMaestra(registro: RegistroBovedaV2, contrasen
   return desenvolver(kek, registro.llaveMaestra, AAD_MAESTRA);
 }
 
-/** Abre la bóveda con la clave de recuperación. Devuelve también la llave de datos en bruto (ponerla a cero al terminar). */
+/** Abre la bóveda con la respuesta de recuperación. Devuelve también la llave de datos en bruto (ponerla a cero al terminar). */
 export async function abrirConRecuperacion(
   registro: RegistroBovedaV2,
-  clave: string,
+  respuesta: string,
 ): Promise<{ crudo: Uint8Array; llave: CryptoKey; boveda: Boveda }> {
   if (!registro.recuperacion) throw new ErrorDescifrado();
-  const kek = await derivarDeClave(clave, deBase64(registro.recuperacion.sal), registro.recuperacion.kdf);
-  const crudo = await desenvolver(kek, registro.recuperacion, AAD_RECUPERACION);
+  const crudo = await desenvolverRecuperacion(registro.recuperacion, respuesta);
   try {
     const llave = await importarLlaveDatos(crudo);
     const boveda = await descifrarBoveda(llave, registro);
@@ -260,14 +274,13 @@ export async function conMaestraNueva(
   return { ...registro, kdf, sal: aBase64(sal), llaveMaestra };
 }
 
-/** Clave de recuperación nueva (sal nueva). La anterior deja de servir en cuanto se guarde este registro. */
+/** Pregunta y respuesta nuevas (sal nueva). Lo anterior deja de servir en cuanto se guarde este registro. */
 export async function conRecuperacionNueva(
   registro: RegistroBovedaV2,
   crudo: Uint8Array,
-): Promise<{ registro: RegistroBovedaV2; claveRecuperacion: string }> {
-  const claveRecuperacion = generarClaveRecuperacion();
-  const recuperacion = await envolverParaRecuperacion(crudo, claveRecuperacion);
-  return { registro: { ...registro, recuperacion }, claveRecuperacion };
+  datos: DatosRecuperacion,
+): Promise<RegistroBovedaV2> {
+  return { ...registro, recuperacion: await envolverConRespuesta(crudo, datos) };
 }
 
 /** Re-cifra TODA la bóveda con un IV nuevo. Conserva sal, parámetros y envolturas. */
