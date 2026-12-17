@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { ErrorMemoria } from '../lib/argon2';
 import { validarRecuperacion } from '../lib/respuesta';
 import { CamposRecuperacion } from './CamposRecuperacion';
 
@@ -13,6 +14,12 @@ export function CrearMaestra({ onCrear }: { onCrear: (c: string, pregunta: strin
   const [confirmaResp, setConfirmaResp] = useState('');
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
+  const refError = useRef<HTMLParagraphElement>(null);
+
+  // En celular el formulario es largo: lleva el mensaje a la vista para que no pase inadvertido.
+  useEffect(() => {
+    if (error) refError.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [error]);
 
   async function enviar(e: FormEvent) {
     e.preventDefault();
@@ -25,8 +32,13 @@ export function CrearMaestra({ onCrear }: { onCrear: (c: string, pregunta: strin
     setOcupado(true);
     try {
       await onCrear(clave, pregunta, respuesta);
-    } catch {
-      setError('No se pudo crear la bóveda. Inténtalo de nuevo.');
+    } catch (e) {
+      console.error('No se pudo crear la bóveda', e);
+      setError(
+        e instanceof ErrorMemoria
+          ? 'Tu celular no tuvo memoria libre suficiente. Cierra las demás apps y vuelve a tocar «Crear bóveda».'
+          : `No se pudo crear la bóveda (${e instanceof Error ? e.name + ': ' + e.message : String(e)}). Inténtalo de nuevo.`,
+      );
       setOcupado(false);
     }
   }
@@ -56,10 +68,11 @@ export function CrearMaestra({ onCrear }: { onCrear: (c: string, pregunta: strin
           <input type="checkbox" checked={entiendo} onChange={(e) => setEntiendo(e.target.checked)} />
           Entiendo que, si olvido la maestra y la respuesta de recuperación, no podré recuperar mis datos.
         </label>
-        {error && <p className="error" role="alert">{error}</p>}
+        {error && <p className="error" role="alert" ref={refError}>{error}</p>}
         <button className="primario" disabled={ocupado}>
-          {ocupado ? 'Creando…' : 'Crear bóveda'}
+          {ocupado ? 'Creando… (puede tardar unos segundos)' : 'Crear bóveda'}
         </button>
+        {ocupado && <p className="suave" role="status">Protegiendo tu bóveda. No cierres la app.</p>}
       </form>
     </main>
   );

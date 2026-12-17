@@ -64,13 +64,13 @@ describe('normalización y reglas de la respuesta', () => {
 });
 
 describe('bóveda con recuperación por pregunta y respuesta', () => {
-  it('usa Argon2id de 128 MB y 4 iteraciones, más pesado que la maestra, con sal propia', async () => {
+  it('usa Argon2id de 64 MB y 6 iteraciones (cabe en celulares modestos), más pesado que la maestra, con sal propia', async () => {
     const { registro } = await crearBoveda('maestra de prueba 1', REC);
     const r = registro.recuperacion!;
     expect(r.tipo).toBe('respuesta');
-    expect(KDF_RESPUESTA).toEqual({ memoriaKiB: 131072, iteraciones: 4, paralelismo: 1 });
+    expect(KDF_RESPUESTA).toEqual({ memoriaKiB: 65536, iteraciones: 6, paralelismo: 1 });
     expect(r.kdf).toEqual(KDF_RESPUESTA);
-    expect(r.kdf.memoriaKiB).toBeGreaterThan(registro.kdf.memoriaKiB);
+    expect(r.kdf.memoriaKiB).toBeLessThanOrEqual(65536);
     expect(r.kdf.iteraciones).toBeGreaterThan(registro.kdf.iteraciones);
     expect(r.sal).not.toBe(registro.sal);
     expect(r.iv).not.toBe(registro.llaveMaestra.iv);
@@ -206,5 +206,25 @@ describe('migración desde la 0.6.0 (clave aleatoria) y desde la 0.5.0 (v1)', ()
     const r = await abrirConRecuperacion(conRec, 'maria jose perez');
     expect(r.boveda).toEqual(original);
     r.crudo.fill(0);
+  });
+});
+
+describe('bóvedas creadas con la versión 0.7.0/0.7.1 (respuesta con 128 MB)', () => {
+  it('siguen abriendo con la maestra y con la respuesta', async () => {
+    const { registro } = await crearBoveda('maestra de prueba 1', REC);
+    const crudo = await llaveDatosConMaestra(registro, 'maestra de prueba 1');
+    const ANTIGUO = { memoriaKiB: 131072, iteraciones: 4, paralelismo: 1 };
+    const sal = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const kek = await derivarLlave(normalizarRespuesta(REC.respuesta), sal, ANTIGUO);
+    const aad = new TextEncoder().encode('gestor-contrasenas/llave-datos/respuesta/v3\n' + REC.pregunta);
+    const datos = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: aad }, kek, crudo as BufferSource);
+    const antiguo: RegistroBovedaV2 = {
+      ...registro,
+      recuperacion: { tipo: 'respuesta', pregunta: REC.pregunta, kdf: ANTIGUO, sal: aBase64(sal), iv: aBase64(iv), datos: aBase64(new Uint8Array(datos)) },
+    };
+    expect((await abrirBoveda(antiguo, 'maestra de prueba 1')).boveda.entradas).toEqual([]);
+    const r = await abrirConRecuperacion(antiguo, 'maria jose perez');
+    expect(Array.from(r.crudo)).toEqual(Array.from(crudo));
   });
 });

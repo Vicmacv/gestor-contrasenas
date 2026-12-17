@@ -85,7 +85,7 @@ await agregar(ENTRADA);
 let r = await registro();
 ok('1.8 Registro v2 con llave de datos envuelta por la maestra y por la respuesta', r.version === 2 && r.llaveMaestra?.datos && r.recuperacion?.tipo === 'respuesta' && r.recuperacion?.datos);
 ok('1.9 La pregunta se guarda visible', r.recuperacion.pregunta === PREGUNTA, r.recuperacion.pregunta);
-ok('1.10 Argon2id de la respuesta: 128 MB y 4 iteraciones, más pesado que la maestra', r.recuperacion.kdf.memoriaKiB === 131072 && r.recuperacion.kdf.iteraciones === 4 && r.recuperacion.kdf.memoriaKiB > r.kdf.memoriaKiB, JSON.stringify(r.recuperacion.kdf));
+ok('1.10 Argon2id de la respuesta: 64 MB y 6 iteraciones (cabe en celulares modestos), más iteraciones que la maestra', r.recuperacion.kdf.memoriaKiB === 65536 && r.recuperacion.kdf.iteraciones === 6 && r.recuperacion.kdf.iteraciones > r.kdf.iteraciones, JSON.stringify(r.recuperacion.kdf));
 ok('1.11 La respuesta tiene su propia sal e IV', r.recuperacion.sal !== r.sal && r.recuperacion.iv !== r.llaveMaestra.iv);
 let alm = (await todoAlmacenado()).toLowerCase();
 const visibles = [...SECRETOS, ...RESP_LEGIBLES].filter((x) => alm.includes(x.toLowerCase()));

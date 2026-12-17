@@ -39,7 +39,7 @@ con confirmación. La pregunta se guarda visible; **la respuesta nunca se guarda
 - **⚠️ Riesgo:** alguien que te conozca o vea tus redes podría adivinarla. Evita datos publicados (cumpleaños,
   mascotas, escuelas, familiares que salen en redes). Una respuesta es más fácil de adivinar que una clave aleatoria:
   elige algo largo y privado. Para frenar el adivinar, su derivación es más pesada que la de la maestra
-  (Argon2id con 128 MB y 4 iteraciones, sal propia).
+  (Argon2id con 64 MB y 6 iteraciones, sal propia; las bóvedas creadas con la 0.7.0–0.7.1 conservan sus 128 MB).
 - **Recuperar:** en la pantalla de desbloqueo pulsa **«Olvidé mi contraseña»**, responde tu pregunta y crea una
   contraseña maestra nueva. Tus entradas no se tocan. Los fallos usan la misma espera creciente que la maestra.
 - **Cambiarla:** Ajustes → «Cambiar pregunta y respuesta» (pide la maestra; lo anterior deja de servir al guardar).
@@ -65,7 +65,7 @@ navegador o desinstalas la app, la bóveda desaparece.
 
 - **Cifrado:** AES-256-GCM (Web Crypto). La bóveda se cifra con una **llave de datos aleatoria**, que se guarda
   envuelta dos veces: con la llave de tu contraseña maestra (**Argon2id**, 64 MB, 3 iteraciones) y con la de tu
-  respuesta de recuperación (Argon2id, 128 MB, 4 iteraciones), cada una con su sal de 16 bytes. Se re-cifra toda la bóveda en cada guardado
+  respuesta de recuperación (Argon2id, 64 MB, 6 iteraciones; si el celular no logra reservar 64 MB, se usan 32 MB y 8 iteraciones), cada una con su sal de 16 bytes. Se re-cifra toda la bóveda en cada guardado
   con un IV nuevo.
 - **Almacenamiento:** solo se guarda en IndexedDB la bóveda cifrada, las dos envolturas de la llave, la pregunta (visible a
   propósito), las sales y los parámetros. Nunca la contraseña maestra, la respuesta ni la llave de datos en claro.

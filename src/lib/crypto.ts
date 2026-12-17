@@ -1,12 +1,19 @@
-import { argon2id } from 'hash-wasm';
+import { argon2Crudo } from './argon2';
 import type { Boveda, LlaveEnvuelta, ParamsKdf, Recuperacion, RecuperacionRespuesta, RegistroBoveda, RegistroBovedaV1, RegistroBovedaV2 } from './types';
 import { normalizarPregunta, normalizarRespuesta, validarRecuperacion } from './respuesta';
 
 /** Mínimos exigidos por la especificación: 64 MB, 3 iteraciones. */
 export const KDF_POR_DEFECTO: ParamsKdf = { memoriaKiB: 65536, iteraciones: 3, paralelismo: 1 };
 
-/** La respuesta de recuperación es más fácil de adivinar que una maestra: su derivación es más pesada (128 MB, 4 iteraciones). */
-export const KDF_RESPUESTA: ParamsKdf = { memoriaKiB: 131072, iteraciones: 4, paralelismo: 1 };
+/**
+ * La respuesta de recuperación es más fácil de adivinar que una maestra: su derivación es más pesada.
+ * Desde la 0.7.2 usa 64 MB con más iteraciones (antes 128 MB × 4): 128 MB no cabía en celulares modestos.
+ * Las bóvedas creadas antes guardan sus propios parámetros, así que siguen abriendo igual.
+ */
+export const KDF_RESPUESTA: ParamsKdf = { memoriaKiB: 65536, iteraciones: 6, paralelismo: 1 };
+
+/** Plan B solo para llaves NUEVAS, si el celular no logra reservar 64 MB: la mitad de memoria y más iteraciones. */
+export const KDF_POCA_MEMORIA: ParamsKdf = { memoriaKiB: 32768, iteraciones: 8, paralelismo: 1 };
 
 const TAM_SAL = 16;
 const TAM_IV = 12;
@@ -39,20 +46,29 @@ export async function derivarLlave(
   sal: Uint8Array,
   kdf: ParamsKdf,
 ): Promise<CryptoKey> {
-  const crudo = await argon2id({
-    password: contrasenaMaestra.normalize('NFKC'),
-    salt: sal,
-    parallelism: kdf.paralelismo,
-    iterations: kdf.iteraciones,
-    memorySize: kdf.memoriaKiB,
-    hashLength: 32,
-    outputType: 'binary',
-  });
+  const crudo = await argon2Crudo(contrasenaMaestra.normalize('NFKC'), sal, kdf);
   const copia = new Uint8Array(crudo); // tipo ArrayBuffer estricto para Web Crypto
   const llave = await crypto.subtle.importKey('raw', copia, 'AES-GCM', false, ['encrypt', 'decrypt']);
   crudo.fill(0);
   copia.fill(0);
   return llave;
+}
+
+/**
+ * Para llaves nuevas: intenta con los parámetros pedidos y, si el dispositivo no tiene memoria suficiente,
+ * con KDF_POCA_MEMORIA. Devuelve los parámetros usados, que se guardan junto a la envoltura.
+ */
+async function derivarLlaveNueva(
+  secreto: string,
+  sal: Uint8Array,
+  kdf: ParamsKdf,
+): Promise<{ kek: CryptoKey; kdf: ParamsKdf }> {
+  try {
+    return { kek: await derivarLlave(secreto, sal, kdf), kdf };
+  } catch (e) {
+    if (kdf.memoriaKiB <= KDF_POCA_MEMORIA.memoriaKiB) throw e;
+    return { kek: await derivarLlave(secreto, sal, KDF_POCA_MEMORIA), kdf: KDF_POCA_MEMORIA };
+  }
 }
 
 async function cifrar(llave: CryptoKey, boveda: Boveda): Promise<{ iv: Uint8Array; datos: Uint8Array }> {
@@ -134,9 +150,9 @@ async function envolverConRespuesta(crudo: Uint8Array, { pregunta, respuesta }: 
   if (error) throw new Error(error);
   const p = normalizarPregunta(pregunta);
   const sal = crypto.getRandomValues(new Uint8Array(TAM_SAL)); // sal propia
-  const kek = await derivarLlave(normalizarRespuesta(respuesta), sal, KDF_RESPUESTA);
+  const { kek, kdf } = await derivarLlaveNueva(normalizarRespuesta(respuesta), sal, KDF_RESPUESTA);
   const env = await envolver(kek, crudo, aadRespuesta(p));
-  return { tipo: 'respuesta', pregunta: p, kdf: KDF_RESPUESTA, sal: aBase64(sal), ...env };
+  return { tipo: 'respuesta', pregunta: p, kdf, sal: aBase64(sal), ...env };
 }
 
 /** Llave que abre la envoltura de recuperación, según el tipo (respuesta, o clave aleatoria antigua). */
@@ -157,12 +173,12 @@ async function desenvolverRecuperacion(rec: Recuperacion, entrada: string): Prom
 export async function crearBoveda(
   contrasenaMaestra: string,
   recuperacionInicial: DatosRecuperacion,
-  kdf: ParamsKdf = KDF_POR_DEFECTO,
+  kdfPedido: ParamsKdf = KDF_POR_DEFECTO,
 ): Promise<{ registro: RegistroBovedaV2; llave: CryptoKey; boveda: Boveda }> {
   const error = validarRecuperacion(recuperacionInicial.pregunta, recuperacionInicial.respuesta, recuperacionInicial.respuesta);
   if (error) throw new Error(error);
   const sal = crypto.getRandomValues(new Uint8Array(TAM_SAL));
-  const kek = await derivarLlave(contrasenaMaestra, sal, kdf);
+  const { kek, kdf } = await derivarLlaveNueva(contrasenaMaestra, sal, kdfPedido);
   const crudo = crypto.getRandomValues(new Uint8Array(32));
   try {
     const llave = await importarLlaveDatos(crudo);
@@ -266,10 +282,10 @@ export async function conMaestraNueva(
   registro: RegistroBovedaV2,
   crudo: Uint8Array,
   contrasenaMaestra: string,
-  kdf: ParamsKdf = KDF_POR_DEFECTO,
+  kdfPedido: ParamsKdf = KDF_POR_DEFECTO,
 ): Promise<RegistroBovedaV2> {
   const sal = crypto.getRandomValues(new Uint8Array(TAM_SAL));
-  const kek = await derivarLlave(contrasenaMaestra, sal, kdf);
+  const { kek, kdf } = await derivarLlaveNueva(contrasenaMaestra, sal, kdfPedido);
   const llaveMaestra = await envolver(kek, crudo, AAD_MAESTRA);
   return { ...registro, kdf, sal: aBase64(sal), llaveMaestra };
 }
